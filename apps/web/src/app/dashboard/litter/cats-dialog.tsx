@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useTransition } from 'react';
-import { createPortal } from 'react-dom';
+import { BottomSheet } from '@/components/bottom-sheet';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Check, Loader2, Plus, Trash2, X } from 'lucide-react';
@@ -88,15 +88,8 @@ export function LitterCatsDialog({ cats, onClose }: { cats: LitterCatInfo[]; onC
     run(draft.key, () => deleteLitterCat(draft.id!));
   }
 
-  return createPortal(
-    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true">
-      <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className="fixed inset-0 flex items-center justify-center p-4" onClick={onClose}>
-        <div
-          className="relative w-full max-w-md rounded-t-2xl rounded-b-none md:rounded-2xl bg-card shadow-2xl max-h-[90dvh] overflow-y-auto animate-sheet-up md:animate-scale-in"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="md:hidden mx-auto mt-3 mb-1 h-1.5 w-10 shrink-0 rounded-full bg-border" aria-hidden />
+  return (
+    <BottomSheet onClose={onClose} className="max-w-md">
           <div className="border-b border-border px-6 py-4 flex items-center justify-between">
             <h2 className="text-lg font-semibold">{t('catsTitle')}</h2>
             <button
@@ -177,9 +170,6 @@ export function LitterCatsDialog({ cats, onClose }: { cats: LitterCatInfo[]; onC
               {t('addCat')}
             </button>
           </div>
-        </div>
-      </div>
-    </div>,
-    document.body,
+    </BottomSheet>
   );
 }

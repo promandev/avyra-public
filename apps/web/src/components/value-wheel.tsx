@@ -22,6 +22,7 @@ export function ValueWheel({
   value,
   onChange,
   format,
+  unit,
   label,
   accentClassName = 'bg-primary/10 border-primary/30',
   selectedClassName = 'text-primary',
@@ -30,6 +31,11 @@ export function ValueWheel({
   value: number;
   onChange: (next: number) => void;
   format: (v: number) => string;
+  /**
+   * Símbolo tras el número (°, %…). Se pinta fuera del flujo para que el
+   * número, y no el número más el símbolo, quede centrado en la franja.
+   */
+  unit?: string;
   label: string;
   /** Fondo y borde de la franja central. */
   accentClassName?: string;
@@ -79,7 +85,7 @@ export function ValueWheel({
         aria-valuemin={values[0]}
         aria-valuemax={values[values.length - 1]}
         aria-valuenow={value}
-        aria-valuetext={format(value)}
+        aria-valuetext={`${format(value)}${unit ?? ''}`}
         onScroll={handleScroll}
         onKeyDown={(e) => {
           if (e.key === 'ArrowUp') { e.preventDefault(); step(-1); }
@@ -110,7 +116,10 @@ export function ValueWheel({
               ].join(' ')}
               style={{ height: ITEM_PX }}
             >
-              {format(v)}
+              <span className="relative">
+                {format(v)}
+                {unit && <span className="absolute left-full">{unit}</span>}
+              </span>
             </button>
           );
         })}

@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { Trash2, Expand, Pencil, Lock, Loader2, Eye, EyeOff, ShieldAlert } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { CameraFeed } from './camera-feed';
+import { BottomSheet } from '@/components/bottom-sheet';
 import { CameraModal } from './camera-modal';
 import { EditCameraDialog, type EditableCameraData } from './edit-camera-dialog';
 import { deleteCamera, verifyTabletAccess } from './actions';
@@ -59,12 +60,8 @@ function TabletAccessDialog({ cameraName, onVerified, onClose, pendingAction }: 
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center md:items-center bg-black/60 backdrop-blur-sm">
-      <div
-        className="w-full max-w-sm rounded-t-2xl rounded-b-none md:rounded-2xl bg-card border border-border p-6 shadow-2xl space-y-4 max-h-[90dvh] overflow-y-auto animate-sheet-up md:animate-scale-in"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="md:hidden mx-auto -mt-2 mb-1 h-1.5 w-10 shrink-0 rounded-full bg-border" aria-hidden />
+    <BottomSheet onClose={onClose} className="max-w-sm">
+      <div className="space-y-4 p-6 pt-2">
         <div className="flex items-center gap-3">
           <ShieldAlert className="size-5 text-primary shrink-0" />
           <div>
@@ -123,7 +120,7 @@ function TabletAccessDialog({ cameraName, onVerified, onClose, pendingAction }: 
           </div>
         </form>
       </div>
-    </div>
+    </BottomSheet>
   );
 }
 

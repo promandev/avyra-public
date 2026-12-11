@@ -28,6 +28,16 @@ import {
 /** Lo que se dice a Alexa llega a HA por push; basta con mirar cada poco. */
 const POLL_MS = 15_000;
 const NOTICE_MS = 6_000;
+/** Tiempo que un elemento recién tachado se queda a la vista antes de irse. */
+const HOLD_MS = 650;
+/** Duración del colapso de la fila (debe coincidir con la clase de ItemRow). */
+const COLLAPSE_MS = 260;
+
+/**
+ * Fila que se está despidiendo. `flip`: se muestra ya con el estado contrario
+ * (tachada, o sin tachar); `phase`: se queda quieta (`hold`) o encoge (`collapse`).
+ */
+type Leaving = { flip: boolean; phase: 'hold' | 'collapse' };
 
 type Notice = { kind: 'ok' | 'error'; text: string };
 
@@ -199,12 +209,14 @@ function ListOrderEditor({
 function ItemRow({
   item,
   list,
+  leaving,
   onToggle,
   onRename,
   onRemove,
 }: {
   item: ShoppingItem;
   list: ShoppingList;
+  leaving?: Leaving;
   onToggle: () => void;
   onRename: (summary: string) => void;
   onRemove: () => void;
@@ -212,7 +224,9 @@ function ItemRow({
   const t = useTranslations('shopping');
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(item.summary);
-  const done = item.status === 'completed';
+  // Mientras la fila se despide se muestra ya con el estado al que va.
+  const done = (item.status === 'completed') !== Boolean(leaving?.flip);
+  const collapsing = leaving?.phase === 'collapse';
   const pending = isTemp(item.uid);
 
   const commit = () => {
@@ -223,21 +237,29 @@ function ItemRow({
   };
 
   return (
-    <li className="group flex items-center gap-3 py-2.5">
+    // Al salir, la fila encoge su alto hasta 0 (grid 1fr → 0fr) y se desvanece.
+    <li
+      className={[
+        'grid transition-[grid-template-rows,opacity] duration-[260ms] ease-out',
+        collapsing ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100',
+      ].join(' ')}
+    >
+      <div className="min-h-0 overflow-hidden">
+        <div className="group flex items-center gap-3 py-3">
       <button
         type="button"
         onClick={onToggle}
-        disabled={!list.canUpdate || pending}
+        disabled={!list.canUpdate || pending || Boolean(leaving)}
         aria-pressed={done}
         aria-label={done ? t('markPending') : t('markDone')}
         className={[
-          'flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition disabled:cursor-not-allowed disabled:opacity-50',
+          'flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-all duration-200 active:scale-90 disabled:cursor-not-allowed disabled:opacity-50',
           done
             ? 'border-primary bg-primary text-primary-foreground'
             : 'border-border hover:border-primary',
         ].join(' ')}
       >
-        {done && <Check className="size-3.5" strokeWidth={3} />}
+        {done && <Check className="animate-check-pop size-3.5" strokeWidth={3} />}
       </button>
 
       {editing ? (
@@ -267,11 +289,22 @@ function ItemRow({
           disabled={!list.canUpdate || pending}
           title={list.canUpdate ? t('rename') : undefined}
           className={[
-            'min-w-0 flex-1 truncate text-left text-sm disabled:cursor-default',
-            done ? 'text-muted-foreground line-through' : 'text-foreground',
+            'min-w-0 flex-1 truncate text-left text-base transition-colors duration-300 disabled:cursor-default sm:text-sm',
+            done ? 'text-muted-foreground' : 'text-foreground',
           ].join(' ')}
         >
-          {item.summary}
+          {/* El tachado se dibuja de izquierda a derecha (un text-decoration no
+              se puede animar). */}
+          <span
+            className="bg-no-repeat transition-[background-size] duration-300 ease-out"
+            style={{
+              backgroundImage: 'linear-gradient(currentColor, currentColor)',
+              backgroundPosition: '0 55%',
+              backgroundSize: done ? '100% 1.5px' : '0% 1.5px',
+            }}
+          >
+            {item.summary}
+          </span>
         </button>
       )}
 
@@ -282,6 +315,7 @@ function ItemRow({
           <button
             type="button"
             onClick={onRemove}
+            disabled={Boolean(leaving)}
             className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive rounded-md p-1.5 transition sm:opacity-0 sm:focus-visible:opacity-100 sm:group-hover:opacity-100"
             aria-label={t('remove')}
             title={t('remove')}
@@ -290,6 +324,8 @@ function ItemRow({
           </button>
         )
       )}
+        </div>
+      </div>
     </li>
   );
 }
@@ -305,6 +341,8 @@ export function ShoppingClient({ configured }: { configured: boolean }) {
   const [draft, setDraft] = useState('');
   const [showDone, setShowDone] = useState(false);
   const [reordering, setReordering] = useState(false);
+  const [leaving, setLeaving] = useState<Record<string, Leaving>>({});
+  const leavingIds = useRef(new Set<string>());
 
   // Mientras haya escrituras en vuelo, el sondeo no pisa el estado optimista.
   const writes = useRef(0);
@@ -395,11 +433,47 @@ export function ShoppingClient({ configured }: { configured: boolean }) {
     void write('POST', { summary }, (xs) => [...xs, temp]);
   };
 
+  /**
+   * Anima la salida de unas filas y, al terminar, aplica el cambio de verdad.
+   * Con `flip` primero se enseñan tachadas (o sin tachar) un momento, para que
+   * se vea qué ha pasado; después encogen. El cambio de datos va al final, así
+   * la fila nunca salta de sitio de golpe.
+   */
+  const animateOut = (uids: string[], flip: boolean, then: () => void) => {
+    const ids = uids.filter((u) => !leavingIds.current.has(u));
+    if (ids.length === 0) return;
+    const set = (patch: (cur: Leaving) => Leaving) =>
+      setLeaving((m) => {
+        const next = { ...m };
+        for (const id of ids) if (next[id]) next[id] = patch(next[id]!);
+        return next;
+      });
+    for (const id of ids) leavingIds.current.add(id);
+    setLeaving((m) => {
+      const next = { ...m };
+      for (const id of ids) next[id] = { flip, phase: flip ? 'hold' : 'collapse' };
+      return next;
+    });
+    const hold = flip ? HOLD_MS : 0;
+    window.setTimeout(() => set((cur) => ({ ...cur, phase: 'collapse' })), hold);
+    window.setTimeout(() => {
+      then();
+      for (const id of ids) leavingIds.current.delete(id);
+      setLeaving((m) => {
+        const next = { ...m };
+        for (const id of ids) delete next[id];
+        return next;
+      });
+    }, hold + COLLAPSE_MS);
+  };
+
   const toggle = (item: ShoppingItem) => {
     const completed = item.status !== 'completed';
     const status = completed ? 'completed' : 'needs_action';
-    void write('PATCH', { uid: item.uid, completed }, (xs) =>
-      xs.map((x) => (x.uid === item.uid ? { ...x, status } : x)),
+    animateOut([item.uid], true, () =>
+      void write('PATCH', { uid: item.uid, completed }, (xs) =>
+        xs.map((x) => (x.uid === item.uid ? { ...x, status } : x)),
+      ),
     );
   };
 
@@ -409,7 +483,9 @@ export function ShoppingClient({ configured }: { configured: boolean }) {
     );
 
   const remove = (uids: string[]) =>
-    void write('DELETE', { uids }, (xs) => xs.filter((x) => !uids.includes(x.uid)));
+    animateOut(uids, false, () =>
+      void write('DELETE', { uids }, (xs) => xs.filter((x) => !uids.includes(x.uid))),
+    );
 
   const saveOrder = async (order: string[]) => {
     try {
@@ -569,6 +645,7 @@ export function ShoppingClient({ configured }: { configured: boolean }) {
                   key={item.uid}
                   item={item}
                   list={list}
+                  leaving={leaving[item.uid]}
                   onToggle={() => toggle(item)}
                   onRename={(s) => rename(item, s)}
                   onRemove={() => remove([item.uid])}
@@ -608,6 +685,7 @@ export function ShoppingClient({ configured }: { configured: boolean }) {
                   key={item.uid}
                   item={item}
                   list={list}
+                  leaving={leaving[item.uid]}
                   onToggle={() => toggle(item)}
                   onRename={(s) => rename(item, s)}
                   onRemove={() => remove([item.uid])}

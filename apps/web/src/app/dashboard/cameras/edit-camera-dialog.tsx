@@ -1,7 +1,7 @@
 'use client';
 
 import { useActionState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
+import { BottomSheet } from '@/components/bottom-sheet';
 import { Loader2, X, ChevronDown } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { editCamera, type EditCameraState } from './actions';
@@ -41,17 +41,8 @@ export function EditCameraDialog({
     return () => document.removeEventListener('keydown', handleKey);
   }, [onClose]);
 
-  return createPortal(
-    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true">
-      {/* Backdrop */}
-      <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      {/* Panel */}
-      <div className="fixed inset-0 flex items-end justify-center p-0 md:items-center md:p-4" onClick={onClose}>
-        <div
-          className="relative w-full max-w-lg rounded-t-2xl rounded-b-none md:rounded-2xl bg-card shadow-2xl max-h-[90dvh] overflow-y-auto animate-sheet-up md:animate-scale-in"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="md:hidden mx-auto mt-3 mb-1 h-1.5 w-10 shrink-0 rounded-full bg-border" aria-hidden />
+  return (
+    <BottomSheet onClose={onClose} className="max-w-lg">
           <div className="border-b border-border px-6 py-4 flex items-center justify-between">
             <h2 className="text-lg font-semibold">{t('editTitle')}</h2>
             <button
@@ -151,10 +142,7 @@ export function EditCameraDialog({
               </button>
             </form>
           </div>
-        </div>
-      </div>
-    </div>,
-    document.body,
+    </BottomSheet>
   );
 }
 

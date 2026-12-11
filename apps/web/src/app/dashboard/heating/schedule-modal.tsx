@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useTransition } from 'react';
-import { createPortal } from 'react-dom';
+import { BottomSheet } from '@/components/bottom-sheet';
 import { X, Plus, Trash2, Loader2, Calendar, Flame, PowerOff, AlertCircle } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { ValueWheel } from '@/components/value-wheel';
@@ -176,15 +176,8 @@ export function ScheduleModal({
     });
   }
 
-  return createPortal(
-    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true">
-      <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className="fixed inset-0 flex items-center justify-center p-4" onClick={onClose}>
-        <div
-          className="relative flex w-full max-w-lg flex-col rounded-t-2xl rounded-b-none md:rounded-2xl bg-card shadow-2xl max-h-[90dvh] animate-sheet-up md:animate-scale-in"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="md:hidden mx-auto mt-3 mb-1 h-1.5 w-10 shrink-0 rounded-full bg-border" aria-hidden />
+  return (
+    <BottomSheet onClose={onClose} className="max-w-lg" scroll={false}>
           {/* Header */}
           <div className="flex items-center justify-between border-b border-border px-5 py-4 shrink-0">
             <div className="flex items-center gap-2">
@@ -331,18 +324,26 @@ export function ScheduleModal({
                   también en su parte interna de WebKit; la temperatura, en una
                   ruleta propia limitada a lo que tiene sentido en casa. Texto a
                   16 px en móvil para que Safari no haga zoom al enfocar. */}
-              <div className={newMode === 'heat' ? 'grid grid-cols-2 items-center gap-3' : ''}>
+              <div className={newMode === 'heat' ? 'grid grid-cols-2 items-start gap-3' : ''}>
                 <div className="min-w-0 space-y-1">
                   <label className="block text-center text-[11px] text-muted-foreground" htmlFor="slot-time">
                     {t('slotTime')}
                   </label>
-                  <input
-                    id="slot-time"
-                    type="time"
-                    value={newTime}
-                    onChange={(e) => setNewTime(e.target.value)}
-                    className="block h-11 w-full min-w-0 appearance-none rounded-md border border-border bg-background px-2 text-center font-mono text-lg font-semibold tnum outline-none focus:ring-2 focus:ring-primary/50 [&::-webkit-date-and-time-value]:text-center [&::-webkit-datetime-edit]:justify-center"
-                  />
+                  {/* En modo calor la hora se centra a la altura de la franja de
+                      selección de la ruleta (180 px de alto) para que ambas
+                      queden en la misma línea. */}
+                  <div className={newMode === 'heat' ? 'flex h-[180px] items-center' : ''}>
+                    <input
+                      id="slot-time"
+                      type="time"
+                      value={newTime}
+                      onChange={(e) => setNewTime(e.target.value)}
+                      className={[
+                        'block w-full min-w-0 appearance-none rounded-md border border-border bg-background px-2 text-center font-mono text-lg font-semibold tnum outline-none focus:ring-2 focus:ring-primary/50 [&::-webkit-date-and-time-value]:text-center [&::-webkit-datetime-edit]:justify-center',
+                        newMode === 'heat' ? 'h-9' : 'h-11',
+                      ].join(' ')}
+                    />
+                  </div>
                 </div>
                 {newMode === 'heat' && (
                   <div className="min-w-0 space-y-1">
@@ -351,7 +352,8 @@ export function ScheduleModal({
                       values={TEMP_VALUES}
                       value={newTemp}
                       onChange={setNewTemp}
-                      format={(v) => `${v.toFixed(1)}°`}
+                      format={(v) => v.toFixed(1)}
+                      unit="°"
                       label={t('slotTemp')}
                       accentClassName="border-state-heat/40 bg-state-heat/10"
                       selectedClassName="text-state-heat-fg"
@@ -390,9 +392,6 @@ export function ScheduleModal({
               </button>
             </div>
           </div>
-        </div>
-      </div>
-    </div>,
-    document.body,
+    </BottomSheet>
   );
 }

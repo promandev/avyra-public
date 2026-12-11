@@ -1,8 +1,9 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, gte } from 'drizzle-orm';
 
 import { getDb, devices, cameras, cameraMotionEvents } from '@pradomotica/db';
+import { decideCameraAlert, EPISODE_LOOKBACK_MS } from '@/lib/camera-alert-policy';
 import { sendPushToHousehold } from '@/lib/push';
 import { newId } from '@/lib/id';
 
@@ -101,6 +102,19 @@ export async function POST(
   const eventId = newId();
   const occurredAt = new Date();
 
+  // Historial reciente de esta cámara, ANTES de insertar la detección actual:
+  // decide si avisar (ver lib/camera-alert-policy.ts — los gatos no avisan).
+  const history = await db
+    .select({ type: cameraMotionEvents.type, occurredAt: cameraMotionEvents.occurredAt })
+    .from(cameraMotionEvents)
+    .where(
+      and(
+        eq(cameraMotionEvents.deviceId, deviceId),
+        gte(cameraMotionEvents.occurredAt, new Date(occurredAt.getTime() - EPISODE_LOOKBACK_MS)),
+      ),
+    );
+  const decision = decideCameraAlert(eventType, history, occurredAt);
+
   await db.insert(cameraMotionEvents).values({
     id: eventId,
     deviceId,
@@ -111,6 +125,11 @@ export async function POST(
   // --- Construir deep link al fragmento de vídeo ---
   const timestamp = occurredAt.toISOString();
   const deepLink = `/dashboard/cameras?camera=${deviceId}&t=${encodeURIComponent(timestamp)}&event=${eventId}`;
+
+  if (!decision.notify) {
+    console.log(`[motion] ${eventType} ${deviceId.slice(-6)} sin aviso: ${decision.reason}`);
+    return NextResponse.json({ ok: true, eventId, notified: false, reason: decision.reason });
+  }
 
   // --- Notificar a todos los miembros del household ---
   const emojiMap: Record<EventType, string> = { motion: '🚨', sound: '🔊', human: '🧑', animal: '🐾' };
@@ -133,5 +152,5 @@ export async function POST(
     url: deepLink,
   }, 'cameras', deviceId);
 
-  return NextResponse.json({ ok: true, eventId });
+  return NextResponse.json({ ok: true, eventId, notified: true });
 }

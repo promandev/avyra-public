@@ -273,6 +273,13 @@
   to   { transform: translateY(0); }
 }
 
+/* Casilla de la lista de la compra: la marca "salta" al aparecer. */
+@keyframes check-pop {
+  0%   { transform: scale(0); }
+  60%  { transform: scale(1.3); }
+  100% { transform: scale(1); }
+}
+
 /* Latido suave para los indicadores "hay algo encendido". */
 @keyframes pulse-ring {
   0%   { box-shadow: 0 0 0 0 currentColor; opacity: 0.85; }
@@ -288,6 +295,7 @@
 .animate-slide-in-left { animation: slide-in-left 0.4s  ease-out both; }
 .animate-sheet-up      { animation: sheet-up      0.3s  ease-out both; }
 .animate-pulse-ring    { animation: pulse-ring    2.2s  ease-out infinite; }
+.animate-check-pop     { animation: check-pop     0.3s  ease-out both; }
 
 /* ─── Active device glow animation ────────────────────────────────── */
 @keyframes glow-pulse {
