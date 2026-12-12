@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
   X,
@@ -11,8 +11,6 @@ import {
   Minimize2,
   AlertCircle,
   Loader2,
-  Activity,
-  Mic,
   Settings2,
   Check,
   Radio,
@@ -27,44 +25,21 @@ import {
   ChevronLeft,
   CalendarDays,
   Film,
-  Smartphone,
-  Copy,
-  Wifi,
-  ExternalLink,
-  User,
-  PawPrint,
   Star,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Hls from 'hls.js';
 import { updateCameraRtsp } from './actions';
-
-interface RecordingSegment {
-  startIso: string;
-  durationSec: number;
-  proxyUrl: string;
-  motion: boolean;
-  sound: boolean;
-  /** Marcada como favorita en la APK del tablet (solo lectura desde Avyra). */
-  favorite?: boolean;
-}
-
-interface RecordingEvent {
-  startIso: string;
-  endIso: string;
-  durationSec: number;
-  type: 'motion' | 'sound' | 'both' | 'recording';
-  firstIndex: number;
-  lastIndex: number;
-}
-
-/** Evento de movimiento simple (sin vídeo) guardado en BD — para tablets/IP Webcam. */
-interface MotionEventEntry {
-  id: string;
-  occurredAt: string; // ISO 8601
-  type: 'motion' | 'sound' | 'human' | 'animal';
-  clipUrl?: string; // Avyra proxy URL to the event clip (tablet APK only)
-}
+import {
+  DETECTION_TYPES,
+  buildEventItems,
+  primaryTag,
+  type DetectionType,
+  type MotionEventEntry,
+  type RecordingEvent,
+  type RecordingSegment,
+} from './camera-events';
+import { CameraEventsPanel, TAG_STYLE } from './camera-events-panel';
 
 interface CameraModalProps {
   cameraId: string;
@@ -115,6 +90,47 @@ function reportCameraIssue(
       }),
     }).catch(() => undefined);
   } catch { /* nunca romper la reproducción por el registro */ }
+}
+
+/**
+ * Fuera de casa WebRTC nunca conecta (go2rtc solo anuncia su IP de la LAN) y
+ * cada cámara perdía 5-10 s probándolo antes de pasar a HLS. Si en esta sesión
+ * del navegador falló hace poco, se va directo a HLS. Caduca sola para volver
+ * a intentarlo al llegar a casa.
+ */
+const WEBRTC_FAILED_KEY = 'avyra:cam-webrtc-failed-at';
+const WEBRTC_SKIP_MS = 10 * 60_000;
+
+function webrtcRecentlyFailed(): boolean {
+  try {
+    const at = Number(sessionStorage.getItem(WEBRTC_FAILED_KEY));
+    return at > 0 && Date.now() - at < WEBRTC_SKIP_MS;
+  } catch {
+    return false;
+  }
+}
+
+function rememberWebrtcResult(failed: boolean) {
+  try {
+    if (failed) sessionStorage.setItem(WEBRTC_FAILED_KEY, String(Date.now()));
+    else sessionStorage.removeItem(WEBRTC_FAILED_KEY);
+  } catch { /* modo privado: sin memoria, se prueba WebRTC cada vez */ }
+}
+
+/** Estado del <video> en el momento de un fallo, para el registro. */
+function videoSnapshot(video: HTMLVideoElement): Record<string, unknown> {
+  let bufferedS = 0;
+  try {
+    const b = video.buffered;
+    if (b.length) bufferedS = Math.round((b.end(b.length - 1) - video.currentTime) * 10) / 10;
+  } catch { /* ignorar */ }
+  return {
+    videoWidth: video.videoWidth,
+    readyState: video.readyState,
+    networkState: video.networkState,
+    paused: video.paused,
+    bufferedS,
+  };
 }
 
 function isoToMinutes(iso: string): number {
@@ -383,11 +399,24 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
   const [muted, setMuted] = useState(true); // inicia muted para autoplay fiable
   const [streamError, setStreamError] = useState<string | null>(null);
   const [streamReady, setStreamReady] = useState(false);
-  const [streamMode, setStreamMode] = useState<'webrtc' | 'hls' | null>(null);
   const [isLive, setIsLive] = useState(true);
   const [hasAudioTrack, setHasAudioTrack] = useState(false);
-  const [hasVideoTrack, setHasVideoTrack] = useState(false);
   const [loadingProgress, setLoadingProgress] = useState(0);
+
+  // ── Seguimiento del directo para el registro de cámaras ──────────────────
+  // Lo que antes se veía en la propia ventana (insignia "HLS", "Sin audio",
+  // diagnóstico…) ahora va al registro: cuánto tardó la imagen, por qué vía,
+  // si el usuario se cansó de esperar o si el directo se congeló.
+  /** performance.now() al empezar a conectar el directo; null si no hay intento en curso. */
+  const liveStartRef = useRef<number | null>(null);
+  /** Ya hubo imagen real en este intento (vídeo avanzando, no solo metadatos). */
+  const framesSeenRef = useRef(false);
+  /** Vía del intento en curso (webrtc/hls), para el registro. */
+  const liveModeRef = useRef<'webrtc' | 'hls' | null>(null);
+  const hasAudioRef = useRef(false);
+  useEffect(() => {
+    hasAudioRef.current = hasAudioTrack;
+  }, [hasAudioTrack]);
 
   // Snapshot de fondo: se carga al abrir el modal y se usa como fondo
   // mientras conecta o si hay error (en lugar de negro puro).
@@ -418,38 +447,26 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
   const [playbackTime, setPlaybackTime] = useState(0);
   const [playbackDuration, setPlaybackDuration] = useState(0);
 
-  // ── Diagnóstico de audio ──────────────────────────────────────────────────
-  const [audioDiag, setAudioDiag] = useState<{
-    hasAudioTrack: boolean;
-    hasVideoTrack: boolean;
-    streamActive: boolean;
-    sdpHasAudio: boolean;
-    issues: string[];
-    suggestions: string[];
-    tracks: { codec: string; type: string; profile?: string }[];
-    mediaLines: string[];
-    alternativeUrls?: { url: string; hasAudio: boolean; error?: string }[];
-  } | null>(null);
-  const [showDiag, setShowDiag] = useState(false);
-  const [loadingDiag, setLoadingDiag] = useState(false);
-
   // ── Borrado de SD ─────────────────────────────────────────────────────────
   const [clearingSD, setClearingSD] = useState(false);
   const [clearSDResult, setClearSDResult] = useState<'success' | 'error' | null>(null);
 
-  // ── Estado para expandir eventos ────────────────────────────────────────
-  const [expandedEvent, setExpandedEvent] = useState<number | null>(null);
   const [loadingRecordings, setLoadingRecordings] = useState(false);
   /** Por qué no hay listado: antes un fallo se mostraba como "sin grabaciones". */
   const [recordingsError, setRecordingsError] = useState<'unreachable' | 'failed' | null>(null);
   const [recordingsPartial, setRecordingsPartial] = useState(false);
   const [recordingsReload, setRecordingsReload] = useState(0);
 
-  // ── Filtro de eventos (motion/sound/both) ─────────────────────────────────
-  const [eventFilter, setEventFilter] = useState<'all' | 'motion' | 'sound' | 'human' | 'animal'>('all');
-
   // ── Borrado individual de motion events ───────────────────────────────────
   const [deletingEventId, setDeletingEventId] = useState<string | null>(null);
+
+  // ── Clips de la SD + detecciones, cruzados (lista y colores de la barra) ──
+  const eventItems = useMemo(() => buildEventItems(events, motionEvents), [events, motionEvents]);
+  const clipTags = useMemo(() => {
+    const map = new Map<number, DetectionType[]>();
+    for (const it of eventItems) if (it.kind === 'clip') map.set(it.event.firstIndex, it.tags);
+    return map;
+  }, [eventItems]);
 
   // ── Estado para formulario RTSP inline ────────────────────────────────────
   const [errorType, setErrorType] = useState<'no_rtsp' | 'no_go2rtc' | 'no_stream_active' | 'other' | null>(null);
@@ -527,8 +544,28 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
       const img = imgRef.current;
       if (img) img.src = '';
     }
-    setStreamMode(null);
   }, [isTablet]);
+
+  /**
+   * Registra que se dejó de esperar el directo sin ver imagen (se cerró la
+   * ventana o se abrió una grabación). Es justo el caso del "se queda en el
+   * 95 %": no hay error que mostrar, solo una espera que nunca acaba, y sin
+   * esto no quedaba rastro. Por debajo de 3 s no cuenta (abrir y cerrar).
+   */
+  const reportLiveAbandon = useCallback((why: string) => {
+    const start = liveStartRef.current;
+    liveStartRef.current = null;
+    if (start === null || framesSeenRef.current) return;
+    const ms = Math.round(performance.now() - start);
+    if (ms < 3000) return;
+    const video = videoRef.current;
+    reportCameraIssue(cameraId, {
+      level: 'warn',
+      stage: 'player',
+      message: `${why} sin imagen tras ${(ms / 1000).toFixed(1)} s (vía ${liveModeRef.current ?? '?'}, reintentos HLS ${hlsRetriesRef.current})`,
+      detail: { ms, mode: liveModeRef.current, ...(video && videoSnapshot(video)) },
+    });
+  }, [cameraId]);
 
   // ── Fallback HLS cuando WebRTC no puede establecerse ─────────────────────
   // Usa el proxy /api/cameras/[id]/stream que proxifica go2rtc HLS internamente,
@@ -540,7 +577,7 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
     setStreamReady(false);
     setStreamError(null);
     setErrorType(null);
-    setStreamMode('hls');
+    liveModeRef.current = 'hls';
 
     const hlsUrl = `/api/cameras/${cameraId}/stream`;
 
@@ -555,7 +592,7 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
     // arregla, así que antes de mostrar el error se reintenta desde cero.
     const MAX_RETRIES = 3;
     let failed = false;
-    const fail = (httpStatus?: number, reason?: string) => {
+    const fail = (httpStatus?: number, reason?: string, opts?: { noRetry?: boolean }) => {
       if (failed) return;
       failed = true;
       if (hlsWatchdogRef.current) {
@@ -567,13 +604,18 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
         hlsRef.current = null;
       }
       const attempt = hlsRetriesRef.current + 1;
-      const willRetry = attempt <= MAX_RETRIES;
+      const willRetry = !opts?.noRetry && attempt <= MAX_RETRIES;
+      const start = liveStartRef.current;
       reportCameraIssue(cameraId, {
         level: willRetry ? 'warn' : 'error',
         stage: 'hls',
         httpStatus,
         message: `${reason ?? 'Fallo del reproductor HLS'}${willRetry ? ` — reintento ${attempt}/${MAX_RETRIES}` : ' — se muestra error al usuario'}`,
-        detail: { hadFrames: video.videoWidth > 0 },
+        detail: {
+          hadFrames: framesSeenRef.current,
+          ...(start !== null && { sinceOpenMs: Math.round(performance.now() - start) }),
+          ...videoSnapshot(video),
+        },
       });
       setStreamReady(false);
       if (willRetry) {
@@ -585,7 +627,9 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
         }, 1500 * attempt);
         return;
       }
-      setStreamMode(null);
+      // El fallo ya queda registrado: cerrar la ventana después no es un
+      // "abandono" que haya que apuntar otra vez.
+      liveStartRef.current = null;
       setErrorType('other');
       setStreamError(
         httpStatus
@@ -594,31 +638,45 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
       );
     };
 
-    // Watchdog: si en 25 s no hay frames renderizados, mostrar error en vez de
-    // dejar un spinner infinito o una pantalla en negro.
+    // Watchdog: si en 25 s no hay imagen EN MARCHA, reintentar (y al final
+    // mostrar el error) en vez de dejar el spinner clavado en el 95 %. Antes
+    // miraba solo videoWidth, que ya vale >0 con el vídeo pausado esperando el
+    // colchón: ese caso se quedaba cargando para siempre y sin registro.
     if (hlsWatchdogRef.current) clearTimeout(hlsWatchdogRef.current);
     hlsWatchdogRef.current = setTimeout(() => {
-      if (!video.videoWidth) fail(undefined, 'Sin imagen tras 25 s de HLS');
+      if (!framesSeenRef.current) fail(undefined, 'Sin imagen tras 25 s de HLS');
     }, 25_000);
 
     if (Hls.isSupported()) {
       // Timeouts generosos: el master playlist puede tardar hasta ~14 s en frío
       // (la ruta reintenta mientras ffmpeg arranca) y el default de hls.js son
       // 10 s → abortaba con error fatal SIN código HTTP desde redes externas.
-      const hls = new Hls({
-        lowLatencyMode: false,
-        manifestLoadingTimeOut: 30_000,
-        manifestLoadingMaxRetry: 2,
-        levelLoadingTimeOut: 20_000,
-        fragLoadingTimeOut: 30_000,
-        // Nunca saltar hacia el directo ni acelerar: el colchón de abajo es
-        // retraso buscado, no un atraso que corregir.
-        liveMaxLatencyDurationCount: Infinity,
-        maxLiveSyncPlaybackRate: 1,
-      });
-      hlsRef.current = hls;
-      hls.loadSource(hlsUrl);
-      hls.attachMedia(video);
+      //
+      // Ojo con añadir opciones de latencia: hls.js valida la combinación al
+      // construir y LANZA si no le cuadra. Con `liveMaxLatencyDurationCount`
+      // sin `liveSyncDurationCount` (8-nov) el constructor fallaba siempre,
+      // dentro de un setTimeout que nadie capturaba: el directo fuera de casa
+      // no llegó a pedir ni el playlist durante un mes. Los valores por
+      // defecto (no saltar al directo, velocidad 1×) ya son los que se quieren.
+      let hls: Hls;
+      try {
+        hls = new Hls({
+          lowLatencyMode: false,
+          manifestLoadingTimeOut: 30_000,
+          manifestLoadingMaxRetry: 2,
+          levelLoadingTimeOut: 20_000,
+          fragLoadingTimeOut: 30_000,
+        });
+        hlsRef.current = hls;
+        hls.loadSource(hlsUrl);
+        hls.attachMedia(video);
+      } catch (err) {
+        // Un fallo al montar el reproductor no se arregla reintentando.
+        fail(undefined, `No se pudo crear el reproductor HLS: ${err instanceof Error ? err.message : String(err)}`, {
+          noRetry: true,
+        });
+        return;
+      }
 
       // Colchón de buffer. El HLS de go2rtc no es HLS "de verdad": cada
       // segmento es lo acumulado desde la petición anterior (anuncia 0,5 s
@@ -640,8 +698,22 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
         }
         return b.length ? b.end(b.length - 1) - b.start(b.length - 1) : 0;
       };
+      // Congelones en pleno directo (no la espera inicial): si duran, al registro.
+      let stallStartedAt: number | null = null;
       const resume = () => {
         waitingForCushion = false;
+        if (stallStartedAt !== null) {
+          const ms = Math.round(performance.now() - stallStartedAt);
+          stallStartedAt = null;
+          if (ms >= 4000) {
+            reportCameraIssue(cameraId, {
+              level: 'warn',
+              stage: 'player',
+              message: `Directo HLS congelado ${(ms / 1000).toFixed(1)} s esperando datos`,
+              detail: { ms },
+            });
+          }
+        }
         video.play().catch(() => {
           // iOS puede negar play() sin gesto tras una pausa con sonido: mejor
           // seguir sin audio (el aviso "toca para activar" reaparece) que
@@ -658,6 +730,7 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
         if (!hlsRef.current || hlsRef.current !== hls || waitingForCushion) return;
         waitingForCushion = true;
         cushion = REBUFFER_CUSHION_S;
+        if (framesSeenRef.current) stallStartedAt = performance.now();
         video.pause();
       };
       video.addEventListener('waiting', onWaiting);
@@ -701,7 +774,6 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
         fail(undefined, `Safari HLS nativo: código ${err?.code ?? '?'} ${err?.message ?? ''}`.trim());
       }, { once: true });
     } else {
-      setStreamMode(null);
       setErrorType('no_go2rtc');
       setStreamError(tRef.current('noGo2rtc'));
     }
@@ -728,6 +800,17 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
     const video = videoRef.current;
     if (!video) return;
 
+    liveStartRef.current = performance.now();
+    framesSeenRef.current = false;
+    liveModeRef.current = 'webrtc';
+
+    // Fuera de casa WebRTC no conecta nunca: si ya falló hace poco en esta
+    // sesión, ir directo a HLS en lugar de esperar otra vez a que falle.
+    if (webrtcRecentlyFailed()) {
+      startHlsStream();
+      return;
+    }
+
     const pc = new RTCPeerConnection({
       iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
     });
@@ -749,6 +832,11 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
         stage: 'webrtc',
         message: `WebRTC sin imagen en 10 s (ICE ${pc.iceConnectionState}) → se pasa a HLS`,
       });
+      // Solo cuenta como "esta red no llega por WebRTC" si ICE llegó a probar
+      // y no conectó. Con ICE en "new" el servidor aún no había respondido
+      // (go2rtc lento), y con ICE conectado sin imagen falla la cámara, no la red.
+      const ice = pc.iceConnectionState;
+      if (ice === 'checking' || ice === 'failed' || ice === 'disconnected') rememberWebrtcResult(true);
       closePC();
       startHlsStream();
     }, 10_000);
@@ -768,9 +856,6 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
     pc.ontrack = (event) => {
       if (event.track.kind === 'audio') {
         setHasAudioTrack(true);
-      }
-      if (event.track.kind === 'video') {
-        setHasVideoTrack(true);
       }
 
       // NOTA: la llegada del track NO marca streamReady ni cancela el watchdog.
@@ -808,6 +893,7 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
             ? 'Conexión WebRTC perdida en pleno directo → se pasa a HLS'
             : 'ICE de WebRTC falló → se pasa a HLS',
         });
+        if (!hadFrames) rememberWebrtcResult(true);
         closePC();
         startHlsStream();
       }
@@ -848,9 +934,11 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
         const text = await res.text().catch(() => '');
         closePC();
         if (text === 'NO_RTSP_URL' || res.status === 422) {
+          liveStartRef.current = null;
           setErrorType('no_rtsp');
           setStreamError(tRef.current('noRtsp'));
         } else if (text === 'NO_STREAM_ACTIVE' || res.status === 409) {
+          liveStartRef.current = null;
           setErrorType('no_stream_active');
           setStreamError(tRef.current('noStreamActive'));
         } else {
@@ -882,6 +970,7 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
           stage: 'webrtc',
           message: `ICE sin conectar 4 s después de la respuesta (ICE ${ice}) → se pasa a HLS`,
         });
+        rememberWebrtcResult(true);
         closePC();
         startHlsStream();
       }, 4_000);
@@ -921,6 +1010,7 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
       const video = videoRef.current;
       if (!video) return;
 
+      reportLiveAbandon('Se abrió una grabación');
       closePC();
       setIsLive(false);
       setPlayingSegment(seg);
@@ -975,7 +1065,7 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
         { once: true },
       );
     },
-    [closePC, segments],
+    [closePC, segments, reportLiveAbandon],
   );
 
   // ── Reproducción continua: avanzar al siguiente segmento ──────────────────
@@ -1091,7 +1181,6 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
         setMotionActive(false);
         setSoundActive(false);
         setIpWebcamSegs([]);
-        setExpandedEvent(null);
       } else {
         setClearSDResult('error');
       }
@@ -1117,25 +1206,14 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
     }
   }, [cameraId]);
 
-  // ── Cargar diagnóstico de audio ───────────────────────────────────────────
-  const loadDiag = useCallback(async () => {
-    setLoadingDiag(true);
-    try {
-      const res = await fetch(`/api/cameras/${cameraId}/diag`);
-      if (res.ok) {
-        const data = await res.json();
-        setAudioDiag(data);
-        setShowDiag(true);
-      }
-    } catch { /* ignore */ }
-    setLoadingDiag(false);
-  }, [cameraId]);
-
   // ── Montar ────────────────────────────────────────────────────────────────
   useEffect(() => {
     initLiveStream();
-    return () => { closePC(); };
-  }, [initLiveStream, closePC]);
+    return () => {
+      reportLiveAbandon('Se cerró el directo');
+      closePC();
+    };
+  }, [initLiveStream, closePC, reportLiveAbandon]);
 
   // ── Watcher de frames reales (fuente de verdad de streamReady) ────────────
   // Tanto WebRTC como HLS usan el mismo <video>. streamReady (y por tanto el
@@ -1149,6 +1227,21 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
     const onFrames = () => {
       if (video.videoWidth > 0 && !video.paused) {
         setStreamReady(true);
+        // Primer fotograma de un directo: queda en el registro cuánto tardó y
+        // por qué vía, para poder comparar casa / fuera sin preguntar.
+        if (!framesSeenRef.current && liveStartRef.current !== null) {
+          const ms = Math.round(performance.now() - liveStartRef.current);
+          const mode = liveModeRef.current;
+          reportCameraIssue(cameraId, {
+            level: 'info',
+            stage: 'player',
+            message: `Directo con imagen por ${mode === 'hls' ? 'HLS' : 'WebRTC'} en ${(ms / 1000).toFixed(1)} s${hlsRetriesRef.current ? ` (tras ${hlsRetriesRef.current} reintentos HLS)` : ''}`,
+            detail: { ms, mode, audio: hasAudioRef.current, hlsRetries: hlsRetriesRef.current },
+          });
+          if (mode === 'webrtc') rememberWebrtcResult(false);
+          liveStartRef.current = null;
+        }
+        framesSeenRef.current = true;
         hlsRetriesRef.current = 0;
         if (webrtcWatchdogRef.current) {
           clearTimeout(webrtcWatchdogRef.current);
@@ -1168,7 +1261,7 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
       video.removeEventListener('playing', onFrames);
       video.removeEventListener('loadeddata', onFrames);
     };
-  }, [isTablet]);
+  }, [isTablet, cameraId]);
 
   // ── Cargar snapshot de fondo al montar ────────────────────────────────────
   useEffect(() => {
@@ -1188,7 +1281,6 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
     setMotionActive(false);
     setSoundActive(false);
     setIpWebcamSegs([]);
-    setExpandedEvent(null);
     setLoadingRecordings(true);
     setRecordingsError(null);
     setRecordingsPartial(false);
@@ -1541,11 +1633,6 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
                 <span className="ml-0.5 size-1.5 rounded-full bg-red-500 animate-pulse" />
               )}
             </button>
-            {streamMode === 'hls' && isLive && (
-              <span className="rounded-full bg-yellow-500/15 px-2 py-0.5 text-[10px] font-medium text-yellow-500" title={t('hlsFallbackTitle')}>
-                HLS
-              </span>
-            )}
             {!isLive && playingSegment && (
               <span className="text-[11px] text-muted-foreground">
                 {t('playing', { time: formatTime(playingSegment.startIso) })}
@@ -1844,21 +1931,6 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
             {muted ? '0' : Math.round(volume * 100)}%
           </span>
 
-          {/* Indicador de pista de audio WebRTC */}
-          {isLive && (
-            <span
-              className={`flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full ${
-                hasAudioTrack
-                  ? 'bg-green-500/15 text-green-500'
-                  : 'bg-muted text-muted-foreground/50'
-              }`}
-              title={hasAudioTrack ? t('audioTrackReceived') : t('noAudioDetected')}
-            >
-              <Mic className="size-2.5" />
-              {hasAudioTrack ? t('audioOk') : t('noAudio')}
-            </span>
-          )}
-
           {muted && streamReady && hasAudioTrack && (
             <button
               type="button"
@@ -1876,126 +1948,7 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
             </button>
           )}
 
-          {/* Botón diagnóstico (solo en directo y sin audio) */}
-          {isLive && !hasAudioTrack && streamReady && (
-            <button
-              type="button"
-              onClick={loadDiag}
-              disabled={loadingDiag}
-              className="ml-auto flex items-center gap-1.5 text-[11px] text-muted-foreground hover:text-foreground transition"
-              title={t('audioDiagnosis')}
-            >
-              {loadingDiag ? <Loader2 className="size-3 animate-spin" /> : <AlertCircle className="size-3" />}
-              {t('diagnoseAudio')}
-            </button>
-          )}
         </div>
-
-        {/* ── Panel de diagnóstico ───────────────────────────────────────── */}
-        {!isFullscreen && showDiag && audioDiag && (
-          <div className="mx-4 my-2 rounded-lg border border-border bg-muted/40 p-3 text-xs space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="font-medium text-muted-foreground uppercase tracking-wide text-[10px]">{t('audioDiagnosis')}</span>
-              <button type="button" onClick={() => setShowDiag(false)} className="text-muted-foreground hover:text-foreground">
-                <X className="size-3" />
-              </button>
-            </div>
-
-            {/* Estado del stream */}
-            <div className="flex flex-wrap gap-2">
-              <span className={`px-2 py-0.5 rounded-full ${audioDiag.streamActive ? 'bg-green-500/15 text-green-600' : 'bg-red-500/15 text-red-500'}`}>
-                {audioDiag.streamActive ? `● ${t('streamActive')}` : `○ ${t('streamInactive')}`}
-              </span>
-              <span className={`px-2 py-0.5 rounded-full ${audioDiag.hasVideoTrack ? 'bg-green-500/15 text-green-600' : 'bg-red-500/15 text-red-500'}`}>
-                🎥 {audioDiag.hasVideoTrack ? t('videoOk') : t('noVideo')}
-              </span>
-              <span className={`px-2 py-0.5 rounded-full ${audioDiag.hasAudioTrack ? 'bg-green-500/15 text-green-600' : 'bg-red-500/15 text-red-500'}`}>
-                🎤 {audioDiag.hasAudioTrack ? t('audioCheckOk') : t('audioCheckNo')}
-              </span>
-            </div>
-
-            {/* Tracks/codecs detectados por go2rtc */}
-            {audioDiag.tracks.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                <span className="text-muted-foreground w-full">{t('codecsReceived')}</span>
-                {audioDiag.tracks.map((trk, i) => (
-                  <span
-                    key={i}
-                    className={`px-2 py-0.5 rounded-full font-mono ${
-                      trk.type === 'audio'
-                        ? 'bg-blue-500/15 text-blue-500'
-                        : 'bg-green-500/15 text-green-600'
-                    }`}
-                  >
-                    {trk.type === 'audio' ? '🎤' : '🎥'} {trk.codec}{trk.profile ? ` (${trk.profile})` : ''}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {/* Media lines de go2rtc */}
-            {audioDiag.mediaLines.length > 0 && (
-              <div>
-                <span className="text-muted-foreground">{t('producerMedias')}</span>
-                <ul className="mt-0.5 space-y-0.5">
-                  {audioDiag.mediaLines.map((m, i) => (
-                    <li key={i} className="font-mono text-foreground/80 pl-2">• {m}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {/* Problemas detectados */}
-            {audioDiag.issues.length > 0 && (
-              <div className="space-y-1">
-                <span className="text-muted-foreground font-medium">{t('issues')}</span>
-                <ul className="space-y-1">
-                  {audioDiag.issues.map((issue, i) => (
-                    <li key={i} className="flex items-start gap-1.5 text-red-500 dark:text-red-400">
-                      <AlertCircle className="size-3 mt-0.5 shrink-0" />
-                      {issue}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {/* Sugerencias */}
-            {audioDiag.suggestions.length > 0 && (
-              <div className="space-y-1">
-                <span className="text-muted-foreground font-medium">{t('solutions')}</span>
-                <ol className="list-decimal ml-4 space-y-0.5 text-amber-600 dark:text-amber-400">
-                  {audioDiag.suggestions.map((s, i) => (
-                    <li key={i}>{s}</li>
-                  ))}
-                </ol>
-              </div>
-            )}
-
-            {/* URLs alternativas probadas */}
-            {audioDiag.alternativeUrls && audioDiag.alternativeUrls.length > 0 && (
-              <div className="space-y-1">
-                <span className="text-muted-foreground font-medium">{t('rtspUrlsTested')}</span>
-                <ul className="space-y-0.5">
-                  {audioDiag.alternativeUrls.map((alt, i) => (
-                    <li key={i} className="flex items-center gap-1.5 font-mono">
-                      <span className={`size-2 rounded-full ${alt.hasAudio ? 'bg-green-500' : alt.error ? 'bg-muted-foreground/30' : 'bg-red-500'}`} />
-                      <span className="text-foreground/80">{alt.url}</span>
-                      {alt.hasAudio && <span className="text-green-500 font-sans">🎤 {t('hasAudio')}</span>}
-                      {alt.error && <span className="text-muted-foreground font-sans">({alt.error})</span>}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {audioDiag.hasAudioTrack && (
-              <p className="text-green-600 dark:text-green-400 flex items-center gap-1 font-medium">
-                <Check className="size-3" /> {t('go2rtcDetectsAudio')}
-              </p>
-            )}
-          </div>
-        )}
 
         {/* ── Timeline de grabaciones (oculto en pantalla completa) ──────── */}
         <div className={isFullscreen ? 'hidden' : 'px-4 py-3 space-y-2'}>
@@ -2007,9 +1960,6 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
               {!isLive && playingSegment && (
                 <span className="text-xs text-muted-foreground">
                   {formatTime(playingSegment.startIso)}
-                  {playingIndex >= 0 && playingIndex < segments.length - 1 && (
-                    <span className="text-muted-foreground/50"> {t('continuousPlayback')}</span>
-                  )}
                 </span>
               )}
               <DatePicker
@@ -2062,26 +2012,21 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
                 !isLive &&
                 playingIndex >= evt.firstIndex &&
                 playingIndex <= evt.lastIndex;
+              const tags = clipTags.get(evt.firstIndex) ?? ['motion'];
 
               return (
                 <button
                   key={`evt-${i}`}
                   type="button"
-                  title={`${formatTime(evt.startIso)} – ${formatTime(evt.endIso)} · ${formatDuration(evt.durationSec)}${evt.type === 'motion' || evt.type === 'both' ? ` · ${t('motion')}` : ''}${evt.type === 'sound' || evt.type === 'both' ? ` · ${t('sound')}` : ''}`}
+                  title={`${formatTime(evt.startIso)} – ${formatTime(evt.endIso)} · ${formatDuration(evt.durationSec)} · ${tags.map((tag) => t(tag)).join(', ')}`}
                   onClick={() => { const s = segments[evt.firstIndex]; if (s) playSegment(s, evt.firstIndex); }}
                   style={{ left: `${left}%`, width: `${Math.max(width, 0.5)}%` }}
                   className={[
                     'absolute top-0 bottom-0 z-10 rounded-sm border-y-2 transition-all cursor-pointer',
                     isPlayingInEvent
                       ? 'opacity-100 ring-2 ring-white ring-offset-1 ring-offset-black'
-                      : 'opacity-90 hover:opacity-100 hover:scale-y-110',
-                    evt.type === 'both'
-                      ? 'bg-orange-400/90 border-orange-500'
-                      : evt.type === 'motion'
-                        ? 'bg-yellow-400/90 border-yellow-500'
-                        : evt.type === 'sound'
-                          ? 'bg-blue-400/90 border-blue-500'
-                          : 'bg-primary/60 border-primary',
+                      : 'opacity-90 [@media(hover:hover)]:hover:opacity-100 [@media(hover:hover)]:hover:scale-y-110',
+                    TAG_STYLE[primaryTag(tags)].bar,
                   ].join(' ')}
                 />
               );
@@ -2126,13 +2071,7 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
                   key={`mevt-${i}`}
                   title={`${new Date(evt.occurredAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })} · ${t(evt.type)}`}
                   style={{ left: `${left}%` }}
-                  className={[
-                    'absolute top-0 w-0.5 h-full z-15 pointer-events-none opacity-70',
-                    evt.type === 'sound' ? 'bg-blue-400'
-                      : evt.type === 'human' ? 'bg-green-400'
-                      : evt.type === 'animal' ? 'bg-purple-400'
-                      : 'bg-yellow-400',
-                  ].join(' ')}
+                  className={`absolute top-0 w-0.5 h-full z-[15] pointer-events-none opacity-70 ${TAG_STYLE[evt.type]?.tick ?? 'bg-yellow-400'}`}
                 />
               );
             })}
@@ -2178,338 +2117,44 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
           )}
 
           {/* Leyenda */}
-          <div className="flex items-center gap-4 text-[11px] text-muted-foreground">
-            <span className="flex items-center gap-1">
-              <Activity className="size-3 text-yellow-400" />
-              <span className="size-2.5 rounded-sm bg-yellow-400" /> {t('motion')}
-            </span>
-            <span className="flex items-center gap-1">
-              <Mic className="size-3 text-blue-400" />
-              <span className="size-2.5 rounded-sm bg-blue-400" /> {t('sound')}
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="size-2.5 rounded-sm bg-orange-400" /> {t('both')}
-            </span>
-            {events.length > 0 && (
-              <span className="ml-auto text-muted-foreground/70">
-                {t('eventsDetected', { count: events.length })}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+            {DETECTION_TYPES.map((type) => (
+              <span key={type} className="flex items-center gap-1.5">
+                <span className={`size-2.5 rounded-sm ${TAG_STYLE[type].dot}`} /> {t(type)}
               </span>
-            )}
+            ))}
           </div>
         </div>
 
         </div>{/* cierre columna izquierda */}
 
-        {/* ── Lista de eventos con segmentos expandibles ─────────────────── */}
-        {!isFullscreen && events.length > 0 && (
-          <div className="border-t border-border/60 lg:border-t-0 lg:border-l flex flex-col min-h-0 flex-1 lg:flex-none lg:max-h-none lg:w-72">
-            <div className="px-4 py-2 shrink-0 flex items-center gap-2">
-              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                {t('recordings')}
-              </span>
-              {/* Filtros clicables */}
-              <div className="ml-auto flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setEventFilter(eventFilter === 'motion' ? 'all' : 'motion')}
-                  title={t('motion')}
-                  className={[
-                    'rounded-md p-1 transition',
-                    eventFilter === 'motion'
-                      ? 'bg-yellow-400/20 text-yellow-500'
-                      : 'text-muted-foreground/50 hover:text-yellow-500 hover:bg-yellow-400/10',
-                  ].join(' ')}
-                >
-                  <Activity className="size-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEventFilter(eventFilter === 'sound' ? 'all' : 'sound')}
-                  title={t('sound')}
-                  className={[
-                    'rounded-md p-1 transition',
-                    eventFilter === 'sound'
-                      ? 'bg-blue-400/20 text-blue-500'
-                      : 'text-muted-foreground/50 hover:text-blue-500 hover:bg-blue-400/10',
-                  ].join(' ')}
-                >
-                  <Mic className="size-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEventFilter(eventFilter === 'human' ? 'all' : 'human')}
-                  title={t('human')}
-                  className={[
-                    'rounded-md p-1 transition',
-                    eventFilter === 'human'
-                      ? 'bg-green-400/20 text-green-500'
-                      : 'text-muted-foreground/50 hover:text-green-500 hover:bg-green-400/10',
-                  ].join(' ')}
-                >
-                  <User className="size-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEventFilter(eventFilter === 'animal' ? 'all' : 'animal')}
-                  title={t('animal')}
-                  className={[
-                    'rounded-md p-1 transition',
-                    eventFilter === 'animal'
-                      ? 'bg-purple-400/20 text-purple-500'
-                      : 'text-muted-foreground/50 hover:text-purple-500 hover:bg-purple-400/10',
-                  ].join(' ')}
-                >
-                  <PawPrint className="size-3.5" />
-                </button>
-              </div>
-            </div>
-            <div className="overflow-y-auto min-h-0 flex-1 styled-scrollbar">
-            <div className="divide-y divide-border/40">
-              {[...events]
-                .filter((evt) => eventFilter === 'all' || evt.type === eventFilter || (eventFilter === 'motion' && evt.type === 'both') || (eventFilter === 'sound' && evt.type === 'both'))
-                .reverse()
-                .map((evt) => {
-                const isPlayingThis =
-                  !isLive &&
-                  playingIndex >= evt.firstIndex &&
-                  playingIndex <= evt.lastIndex;
-                // idx aquí es el índice dentro del array invertido; usamos
-                // evt.firstIndex como key estable para no perder el estado
-                // de expandedEvent (que referencia firstIndex, no el idx visual).
-                const isExpanded = expandedEvent === evt.firstIndex;
-                const segCount = evt.lastIndex - evt.firstIndex + 1;
-
-                return (
-                  <div key={evt.firstIndex}>
-                    {/* Cabecera del evento */}
-                    <button
-                      type="button"
-                      onClick={() => setExpandedEvent(isExpanded ? null : evt.firstIndex)}
-                      className={[
-                        'flex items-center gap-3 w-full px-4 py-2.5 text-left transition-colors',
-                        isPlayingThis
-                          ? 'bg-primary/10'
-                          : 'hover:bg-accent/50',
-                      ].join(' ')}
-                    >
-                      {/* Chevron */}
-                      {isExpanded
-                        ? <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
-                        : <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />}
-
-                      {/* Badge de tipo */}
-                      <div className={[
-                        'shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase',
-                        evt.type === 'both'
-                          ? 'bg-orange-400/15 text-orange-500'
-                          : evt.type === 'motion'
-                            ? 'bg-yellow-400/15 text-yellow-500'
-                            : 'bg-blue-400/15 text-blue-500',
-                      ].join(' ')}>
-                        {evt.type === 'both' ? (
-                          <span className="flex items-center gap-1">
-                            <Activity className="size-3" /><Mic className="size-3" />
-                          </span>
-                        ) : evt.type === 'motion' ? (
-                          <Activity className="size-3" />
-                        ) : (
-                          <Mic className="size-3" />
-                        )}
-                      </div>
-
-                      {/* Info del evento */}
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-medium">
-                          {formatTime(evt.startIso)} – {formatTime(evt.endIso)}
-                        </p>
-                        <p className="text-[11px] text-muted-foreground">
-                          {formatDuration(evt.durationSec)} · {segCount} {segCount === 1 ? t('clip') : t('clips')}
-                        </p>
-                      </div>
-
-                      {/* Botón play rápido (div role=button para evitar button-in-button) */}
-                      <div
-                        role="button"
-                        tabIndex={0}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const s = segments[evt.firstIndex];
-                          if (s) playSegment(s, evt.firstIndex);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            const s = segments[evt.firstIndex];
-                            if (s) playSegment(s, evt.firstIndex);
-                          }
-                        }}
-                        className={[
-                          'shrink-0 flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition cursor-pointer',
-                          isPlayingThis
-                            ? 'bg-primary text-primary-foreground'
-                            : 'bg-muted hover:bg-primary/15 hover:text-primary text-muted-foreground',
-                        ].join(' ')}
-                        title={t('playEvent')}
-                      >
-                        <Play className="size-3" />
-                      </div>
-
-                      {/* Indicador de reproducción */}
-                      {isPlayingThis && (
-                        <span className="shrink-0 size-2 rounded-full bg-primary animate-pulse" />
-                      )}
-
-                      {/* Botón eliminar evento (div para evitar button-in-button) */}
-                      <div
-                        role="button"
-                        tabIndex={0}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setEvents((prev) => prev.filter((ev) => ev.firstIndex !== evt.firstIndex));
-                          if (expandedEvent === evt.firstIndex) setExpandedEvent(null);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            setEvents((prev) => prev.filter((ev) => ev.firstIndex !== evt.firstIndex));
-                            if (expandedEvent === evt.firstIndex) setExpandedEvent(null);
-                          }
-                        }}
-                        className="shrink-0 rounded-md p-1 text-muted-foreground/30 hover:text-destructive hover:bg-destructive/10 transition cursor-pointer"
-                        title={t('deleteEvent')}
-                      >
-                        <Trash2 className="size-3" />
-                      </div>
-                    </button>
-
-                    {/* Segmentos individuales expandidos */}
-                    {isExpanded && (
-                      <div className="bg-muted/30">
-                        {segments.slice(evt.firstIndex, evt.lastIndex + 1).map((seg, segIdx) => {
-                          const globalIdx = evt.firstIndex + segIdx;
-                          const isSegPlaying = !isLive && playingIndex === globalIdx;
-                          return (
-                            <button
-                              key={globalIdx}
-                              type="button"
-                              onClick={() => playSegment(seg, globalIdx)}
-                              className={[
-                                'flex items-center gap-3 w-full pl-11 pr-4 py-2 text-left transition-colors border-t border-border/20',
-                                isSegPlaying
-                                  ? 'bg-primary/10'
-                                  : 'hover:bg-accent/40',
-                              ].join(' ')}
-                            >
-                              <Film className="size-3 shrink-0 text-muted-foreground/60" />
-                              <span className="text-xs font-mono">
-                                {formatTime(seg.startIso)}
-                              </span>
-                              <span className="text-[11px] text-muted-foreground">
-                                {formatDuration(seg.durationSec)}
-                              </span>
-                              <span className="flex-1" />
-                              {isSegPlaying ? (
-                                <span className="shrink-0 size-2 rounded-full bg-primary animate-pulse" />
-                              ) : (
-                                <Play className="size-3 shrink-0 text-muted-foreground/40" />
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-            </div>{/* cierre scroll contenedor detecciones */}
-          </div>
+        {/* ── Eventos: clips de la SD cruzados con las detecciones de la cámara ── */}
+        {/* Una sola lista: antes las detecciones (sonido, persona, mascota) solo
+            se veían si no había NINGÚN clip ese día, así que los sonidos sin
+            vídeo no aparecían nunca. Ver camera-events.ts. */}
+        {!isFullscreen && (events.length > 0 || (!isTablet && (motionEvents.length > 0 || motionActive || soundActive))) && (
+          <CameraEventsPanel
+            items={eventItems}
+            segments={segments}
+            isLive={isLive}
+            playingIndex={playingIndex}
+            playingProxyUrl={playingSegment?.proxyUrl ?? null}
+            motionActive={!isTablet && motionActive}
+            soundActive={!isTablet && soundActive}
+            deletingEventId={deletingEventId}
+            onPlaySegment={playSegment}
+            onHideClip={(firstIndex) => setEvents((prev) => prev.filter((ev) => ev.firstIndex !== firstIndex))}
+            onDeleteDetection={deleteMotionEvent}
+          />
         )}
 
-        {/* ── Lista de detecciones sin vídeo (tablet / IP Webcam) ─────────── */}
-        {/* Solo como fallback cuando NO hay grabaciones reproducibles de la SD:
-            si hay grabaciones, el panel de arriba ya lo cubre y mostrar ambos
-            duplicaba el listado con entradas que no se pueden reproducir. */}
-        {!isFullscreen && events.length === 0 && (isTablet ? ipWebcamSegs.length > 0 : (motionEvents.length > 0 || motionActive || soundActive)) && (
+        {/* ── Grabaciones del tablet (APK / IP Webcam), sin SD ─────────────── */}
+        {!isFullscreen && isTablet && events.length === 0 && ipWebcamSegs.length > 0 && (
           <div className="border-t border-border/60 lg:border-t-0 lg:border-l flex flex-col min-h-0 flex-1 lg:flex-none lg:max-h-none lg:w-72">
             <div className="px-4 py-2 shrink-0 flex items-center gap-2 flex-wrap">
               <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
                 {t('detections')}
               </span>
-              {!isTablet && motionActive && (
-                <span className="flex items-center gap-1 rounded-full bg-yellow-400/15 px-1.5 py-0.5 text-[10px] font-medium text-yellow-500">
-                  <span className="size-1.5 rounded-full bg-yellow-500 animate-pulse" />
-                  {t('motion')}
-                </span>
-              )}
-              {!isTablet && soundActive && (
-                <span className="flex items-center gap-1 rounded-full bg-blue-400/15 px-1.5 py-0.5 text-[10px] font-medium text-blue-500">
-                  <span className="size-1.5 rounded-full bg-blue-500 animate-pulse" />
-                  {t('sound')}
-                </span>
-              )}
-              {/* Filtros clicables */}
-              {!isTablet && <div className="ml-auto flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setEventFilter(eventFilter === 'motion' ? 'all' : 'motion')}
-                  title={t('motion')}
-                  className={[
-                    'rounded-md p-1 transition',
-                    eventFilter === 'motion'
-                      ? 'bg-yellow-400/20 text-yellow-500'
-                      : 'text-muted-foreground/50 hover:text-yellow-500 hover:bg-yellow-400/10',
-                  ].join(' ')}
-                >
-                  <Activity className="size-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEventFilter(eventFilter === 'sound' ? 'all' : 'sound')}
-                  title={t('sound')}
-                  className={[
-                    'rounded-md p-1 transition',
-                    eventFilter === 'sound'
-                      ? 'bg-blue-400/20 text-blue-500'
-                      : 'text-muted-foreground/50 hover:text-blue-500 hover:bg-blue-400/10',
-                  ].join(' ')}
-                >
-                  <Mic className="size-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEventFilter(eventFilter === 'human' ? 'all' : 'human')}
-                  title={t('human')}
-                  className={[
-                    'rounded-md p-1 transition',
-                    eventFilter === 'human'
-                      ? 'bg-green-400/20 text-green-500'
-                      : 'text-muted-foreground/50 hover:text-green-500 hover:bg-green-400/10',
-                  ].join(' ')}
-                >
-                  <User className="size-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEventFilter(eventFilter === 'animal' ? 'all' : 'animal')}
-                  title={t('animal')}
-                  className={[
-                    'rounded-md p-1 transition',
-                    eventFilter === 'animal'
-                      ? 'bg-purple-400/20 text-purple-500'
-                      : 'text-muted-foreground/50 hover:text-purple-500 hover:bg-purple-400/10',
-                  ].join(' ')}
-                >
-                  <PawPrint className="size-3.5" />
-                </button>
-              </div>}
-              {!isTablet && motionEvents.length > 0 && (
-                <span className="w-full text-[10px] text-muted-foreground/60">
-                  {t('eventsDetected', { count: motionEvents.length })}
-                </span>
-              )}
             </div>
             <div className="overflow-y-auto min-h-0 flex-1 styled-scrollbar">
               {/* Grabaciones del tablet (APK) */}
@@ -2576,94 +2221,6 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
                   </div>
                 </div>
               )}
-              {!isTablet && <div className="divide-y divide-border/40">
-                {[...motionEvents]
-                  .filter((e) => eventFilter === 'all' || e.type === eventFilter)
-                  .reverse()
-                  .map((evt, i) => {
-                  const evtMs = new Date(evt.occurredAt).getTime();
-                  // Match against IP Webcam segments
-                  const matchingIpSeg = ipWebcamSegs.find(
-                    (s) => evtMs <= s.mtimeMs && evtMs >= s.mtimeMs - (s.durationSec + 60) * 1000,
-                  );
-                  // Match against yi-hack SD card segments (find closest segment that overlaps the event time)
-                  const matchingYiSeg = !matchingIpSeg ? segments.find((s) => {
-                    const segStart = new Date(s.startIso).getTime();
-                    const segEnd = segStart + s.durationSec * 1000;
-                    // Event falls within segment time range (with 60s tolerance)
-                    return evtMs >= segStart - 60000 && evtMs <= segEnd + 60000;
-                  }) : undefined;
-                  // Fallback: use the event's own clip URL when no recording segment matches
-                  const clipSeg: RecordingSegment | undefined =
-                    !matchingIpSeg && !matchingYiSeg && evt.clipUrl
-                      ? { startIso: evt.occurredAt, durationSec: 0, proxyUrl: evt.clipUrl, motion: evt.type === 'motion', sound: evt.type === 'sound' }
-                      : undefined;
-                  const playableSeg = matchingIpSeg ?? matchingYiSeg ?? clipSeg;
-                  const isPlayingThis =
-                    !isLive && !!playableSeg && playingSegment?.proxyUrl === playableSeg.proxyUrl;
-                  return (
-                    <div
-                      key={`${evt.occurredAt}-${evt.type}-${i}`}
-                      className="flex items-center gap-3 px-4 py-2.5"
-                    >
-                      <div className={[
-                        'shrink-0 rounded-md px-1.5 py-0.5',
-                        evt.type === 'sound'
-                          ? 'bg-blue-400/15 text-blue-500'
-                          : evt.type === 'human'
-                            ? 'bg-green-400/15 text-green-500'
-                            : evt.type === 'animal'
-                              ? 'bg-purple-400/15 text-purple-500'
-                              : 'bg-yellow-400/15 text-yellow-500',
-                      ].join(' ')}>
-                        {evt.type === 'sound'
-                          ? <Mic className="size-3" />
-                          : evt.type === 'human'
-                            ? <User className="size-3" />
-                            : evt.type === 'animal'
-                              ? <PawPrint className="size-3" />
-                              : <Activity className="size-3" />}
-                      </div>
-                      <span className="text-xs font-mono font-medium">
-                        {new Date(evt.occurredAt).toLocaleTimeString(undefined, {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                          second: '2-digit',
-                        })}
-                      </span>
-                      <span className="text-[11px] text-muted-foreground capitalize flex-1">
-                        {t(evt.type)}
-                      </span>
-                      {playableSeg && (
-                        <button
-                          type="button"
-                          onClick={() => playSegment(playableSeg)}
-                          className={[
-                            'shrink-0 flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition cursor-pointer',
-                            isPlayingThis
-                              ? 'bg-primary text-primary-foreground'
-                              : 'bg-muted hover:bg-primary/15 hover:text-primary text-muted-foreground',
-                          ].join(' ')}
-                          title={t('playEvent')}
-                        >
-                          <Play className="size-3" />
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => deleteMotionEvent(evt.id)}
-                        disabled={deletingEventId === evt.id}
-                        className="shrink-0 rounded-md p-1 text-muted-foreground/40 hover:text-destructive hover:bg-destructive/10 transition disabled:opacity-30"
-                        title={t('deleteEvent')}
-                      >
-                        {deletingEventId === evt.id
-                          ? <Loader2 className="size-3 animate-spin" />
-                          : <Trash2 className="size-3" />}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>}
             </div>
           </div>
         )}
@@ -2672,11 +2229,8 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
 
         {/* ── Pie: Borrar memoria SD ─────────────────────────────────────── */}
         {!isTablet && !isFullscreen && (
-        <div className="flex flex-col gap-1.5 px-4 py-2.5 border-t border-border/60 shrink-0 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
-          <span className="text-[11px] text-muted-foreground leading-snug">
-            {t('sdRecordings')}
-          </span>
-          <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+        <div className="flex items-center justify-end gap-2 px-4 py-2 border-t border-border/60 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             {clearSDResult === 'success' && (
               <span className="text-[11px] text-green-500 flex items-center gap-1">
                 <Check className="size-3" /> {t('sdCleared')}
