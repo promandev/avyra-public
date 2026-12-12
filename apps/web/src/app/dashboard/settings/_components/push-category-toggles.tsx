@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useTranslations } from 'next-intl';
-import { Camera, Cat, Flame, Lightbulb, Loader2, Printer, Snowflake } from 'lucide-react';
+import { Camera, CalendarHeart, Cat, Flame, Lightbulb, Loader2, Printer, Snowflake } from 'lucide-react';
 
 import { VacuumIcon } from '@/components/vacuum-icon';
 import { PUSH_CATEGORIES, type PushCategory, type PushCategoryPrefs } from '@/lib/push-categories';
@@ -17,6 +17,7 @@ const ICONS: Record<PushCategory, React.ComponentType<{ className?: string }>> =
   vacuum: VacuumIcon,
   litter: Cat,
   printer: Printer,
+  family: CalendarHeart,
 };
 
 interface Props {

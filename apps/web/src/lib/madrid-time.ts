@@ -75,3 +75,33 @@ function madridMidnight(day: string): Date {
 export function madridDayBounds(day: string): { start: Date; end: Date } {
   return { start: madridMidnight(day), end: madridMidnight(addDays(day, 1)) };
 }
+
+/** Día, hora y minuto de pared en Madrid de un instante. */
+export function madridWallClock(instant: Date): { day: string; hour: number; minute: number } {
+  const p = madridParts(instant);
+  return { day: iso(p.year, p.month, p.day), hour: p.hour, minute: p.minute };
+}
+
+/**
+ * Instante UTC de una hora de pared de Madrid ('YYYY-MM-DD' + hora + minuto).
+ *
+ * Es lo que mantiene las 17:30 en las 17:30 al cruzar un cambio de hora. Una hora
+ * que no existe (el hueco de marzo) se desplaza a la siguiente que sí existe, y una
+ * que se repite (octubre) se resuelve en su primera aparición.
+ */
+export function madridInstant(day: string, hour: number, minute = 0): Date {
+  const [y, m, d] = day.split('-').map(Number);
+  const wall = Date.UTC(y!, m! - 1, d!, hour, minute);
+  const offsetAt = (ms: number) => {
+    const p = madridParts(new Date(ms));
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - ms;
+  };
+  // Se prueban el desfase de la víspera y el del día siguiente: sólo difieren en
+  // un día de cambio de hora, y entonces vale el que devuelve la misma hora de pared.
+  const DAY_MS = 86_400_000;
+  const candidates = [wall - offsetAt(wall - DAY_MS), wall - offsetAt(wall + DAY_MS)];
+  const valid = candidates.filter((ms) => ms + offsetAt(ms) === wall);
+  // Sin candidato válido la hora cae en el hueco de marzo: se usa el desfase de
+  // antes del cambio, que la empuja a la hora siguiente que existe.
+  return new Date(valid.length > 0 ? Math.min(...valid) : candidates[0]!);
+}

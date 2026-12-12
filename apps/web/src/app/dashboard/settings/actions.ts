@@ -634,6 +634,7 @@ const PUSH_CATEGORY_COLUMN = {
   vacuum: 'pushVacuum',
   litter: 'pushLitter',
   printer: 'pushPrinter',
+  family: 'pushFamily',
 } as const satisfies Record<PushCategory, keyof typeof users.$inferSelect>;
 
 /**

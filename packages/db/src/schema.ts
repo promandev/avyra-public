@@ -8,9 +8,11 @@
  * - Timestamps en UTC con `withTimezone: true`.
  */
 
+import { sql } from 'drizzle-orm';
 import {
   bigint,
   boolean,
+  check,
   date,
   index,
   integer,
@@ -19,6 +21,7 @@ import {
   pgTable,
   primaryKey,
   real,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -61,6 +64,7 @@ export const users = pgTable(
     pushAc: boolean('push_ac').notNull().default(true),
     pushPrinter: boolean('push_printer').notNull().default(true),
     pushLitter: boolean('push_litter').notNull().default(true),
+    pushFamily: boolean('push_family').notNull().default(true),
     displayName: text('display_name'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -749,6 +753,251 @@ export const financeTransactions = pgTable(
   ],
 );
 
+// ---------- Familia y kiosco ---------------------------------------------
+
+/*
+ * Sección Familia (agenda, tareas, notas, fútbol) y pantalla de kiosco.
+ *
+ * Los días van en `date` y los instantes en `timestamptz`. Un evento con hora
+ * guarda `starts_at`/`ends_at`; uno de día completo guarda `start_date`/`end_date`
+ * (un día de calendario no es un instante: moverlo de zona lo cambiaría de día).
+ * Los eventos que se repiten guardan en `exdates` los días (de Madrid) cancelados.
+ */
+
+/** Perfil de una persona de la familia; puede no tener cuenta (los niños). */
+export const familyMembers = pgTable(
+  'family_members',
+  {
+    id: text('id').primaryKey(),
+    householdId: text('household_id')
+      .notNull()
+      .references(() => households.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    kind: text('kind', { enum: ['adult', 'child'] }).notNull().default('adult'),
+    color: text('color').notNull(),
+    emoji: text('emoji'),
+    birthDate: date('birth_date', { mode: 'string' }),
+    userId: text('user_id').references(() => users.id, { onDelete: 'set null' }),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('family_members_household_idx').on(t.householdId),
+    uniqueIndex('family_members_household_user_uniq')
+      .on(t.householdId, t.userId)
+      .where(sql`${t.userId} IS NOT NULL`),
+    check('family_members_kind_chk', sql`${t.kind} IN ('adult', 'child')`),
+  ],
+);
+
+export const familyEvents = pgTable(
+  'family_events',
+  {
+    id: text('id').primaryKey(),
+    householdId: text('household_id')
+      .notNull()
+      .references(() => households.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    category: text('category', { enum: ['medical', 'school', 'visit', 'event', 'other'] })
+      .notNull()
+      .default('event'),
+    allDay: boolean('all_day').notNull().default(false),
+    startsAt: timestamp('starts_at', { withTimezone: true }),
+    endsAt: timestamp('ends_at', { withTimezone: true }),
+    startDate: date('start_date', { mode: 'string' }),
+    endDate: date('end_date', { mode: 'string' }),
+    location: text('location'),
+    notes: text('notes'),
+    /** RRULE construida por el servidor desde el formulario, nunca texto libre. */
+    rrule: text('rrule'),
+    exdates: date('exdates', { mode: 'string' })
+      .array()
+      .notNull()
+      .default(sql`'{}'::date[]`),
+    remindMinutes: integer('remind_minutes'),
+    createdByUserId: text('created_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('family_events_household_idx').on(t.householdId),
+    check(
+      'family_events_category_chk',
+      sql`${t.category} IN ('medical', 'school', 'visit', 'event', 'other')`,
+    ),
+    check(
+      'family_events_when_chk',
+      sql`(${t.allDay} AND ${t.startDate} IS NOT NULL AND ${t.endDate} IS NOT NULL AND ${t.endDate} >= ${t.startDate} AND ${t.startsAt} IS NULL AND ${t.endsAt} IS NULL)
+        OR (NOT ${t.allDay} AND ${t.startsAt} IS NOT NULL AND ${t.endsAt} IS NOT NULL AND ${t.endsAt} >= ${t.startsAt} AND ${t.startDate} IS NULL AND ${t.endDate} IS NULL)`,
+    ),
+    check(
+      'family_events_remind_chk',
+      sql`${t.remindMinutes} IS NULL OR ${t.remindMinutes} IN (15, 60, 1440)`,
+    ),
+  ],
+);
+
+/** A quién afecta un evento. Sin filas = toda la familia. */
+export const familyEventMembers = pgTable(
+  'family_event_members',
+  {
+    eventId: text('event_id')
+      .notNull()
+      .references(() => familyEvents.id, { onDelete: 'cascade' }),
+    memberId: text('member_id')
+      .notNull()
+      .references(() => familyMembers.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.memberId] }),
+    index('family_event_members_member_idx').on(t.memberId),
+  ],
+);
+
+/**
+ * Calendarios externos de sólo lectura (iCal). La URL va cifrada: la dirección
+ * secreta de Google da acceso de lectura a todo el calendario. `url_host` es lo
+ * único que vuelve al cliente.
+ */
+export const familyCalendars = pgTable(
+  'family_calendars',
+  {
+    id: text('id').primaryKey(),
+    householdId: text('household_id')
+      .notNull()
+      .references(() => households.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: ['calendar', 'football'] }).notNull().default('calendar'),
+    name: text('name').notNull(),
+    urlEnc: text('url_enc').notNull(),
+    urlHost: text('url_host').notNull(),
+    color: text('color').notNull(),
+    memberId: text('member_id').references(() => familyMembers.id, { onDelete: 'set null' }),
+    /** Clave del preset de equipo (`atletico`, `osasuna`…) o null si es una URL propia. */
+    preset: text('preset'),
+    enabled: boolean('enabled').notNull().default(true),
+    lastSuccessAt: timestamp('last_success_at', { withTimezone: true }),
+    lastError: text('last_error'),
+    lastErrorAt: timestamp('last_error_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('family_calendars_household_idx').on(t.householdId),
+    check('family_calendars_kind_chk', sql`${t.kind} IN ('calendar', 'football')`),
+  ],
+);
+
+/** Pantallas de kiosco. Sólo se guarda el hash del secreto de la URL. */
+export const kioskDevices = pgTable(
+  'kiosk_devices',
+  {
+    id: text('id').primaryKey(),
+    householdId: text('household_id')
+      .notNull()
+      .references(() => households.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    locale: text('locale', { enum: ['es', 'en', 'fr'] }).notNull().default('es'),
+    tokenHash: text('token_hash').notNull(),
+    createdByUserId: text('created_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('kiosk_devices_token_hash_uniq').on(t.tokenHash),
+    index('kiosk_devices_household_idx').on(t.householdId),
+    check('kiosk_devices_locale_chk', sql`${t.locale} IN ('es', 'en', 'fr')`),
+  ],
+);
+
+/** Tareas y quehaceres: puntuales, diarios o semanales (weekdays: 0 = lunes … 6 = domingo). */
+export const familyTasks = pgTable(
+  'family_tasks',
+  {
+    id: text('id').primaryKey(),
+    householdId: text('household_id')
+      .notNull()
+      .references(() => households.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    emoji: text('emoji'),
+    memberId: text('member_id').references(() => familyMembers.id, { onDelete: 'set null' }),
+    schedule: text('schedule', { enum: ['once', 'daily', 'weekly'] }).notNull().default('once'),
+    weekdays: smallint('weekdays')
+      .array()
+      .notNull()
+      .default(sql`'{}'::smallint[]`),
+    dueDate: date('due_date', { mode: 'string' }),
+    createdByUserId: text('created_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('family_tasks_household_idx').on(t.householdId),
+    check('family_tasks_schedule_chk', sql`${t.schedule} IN ('once', 'daily', 'weekly')`),
+    check(
+      'family_tasks_weekdays_chk',
+      sql`${t.schedule} <> 'weekly' OR cardinality(${t.weekdays}) > 0`,
+    ),
+  ],
+);
+
+/** Una tarea hecha un día. Una tarea puntual está hecha si tiene alguna fila. */
+export const familyTaskCompletions = pgTable(
+  'family_task_completions',
+  {
+    taskId: text('task_id')
+      .notNull()
+      .references(() => familyTasks.id, { onDelete: 'cascade' }),
+    day: date('day', { mode: 'string' }).notNull(),
+    completedAt: timestamp('completed_at', { withTimezone: true }).notNull().defaultNow(),
+    byUserId: text('by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    byKioskId: text('by_kiosk_id').references(() => kioskDevices.id, { onDelete: 'set null' }),
+  },
+  (t) => [primaryKey({ columns: [t.taskId, t.day] })],
+);
+
+/** Tablón de notas cortas. `author_name` es una foto del nombre al escribirla. */
+export const familyNotes = pgTable(
+  'family_notes',
+  {
+    id: text('id').primaryKey(),
+    householdId: text('household_id')
+      .notNull()
+      .references(() => households.id, { onDelete: 'cascade' }),
+    body: text('body').notNull(),
+    color: text('color').notNull().default('yellow'),
+    pinned: boolean('pinned').notNull().default(false),
+    authorUserId: text('author_user_id').references(() => users.id, { onDelete: 'set null' }),
+    authorKioskId: text('author_kiosk_id').references(() => kioskDevices.id, { onDelete: 'set null' }),
+    authorName: text('author_name').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('family_notes_household_idx').on(t.householdId),
+    check('family_notes_body_chk', sql`char_length(${t.body}) BETWEEN 1 AND 280`),
+  ],
+);
+
+/**
+ * Registro de avisos de agenda ya enviados. Se inserta ANTES de enviar y sólo
+ * se envía si la inserción devuelve fila, así que el resumen y cada recordatorio
+ * salen una sola vez aunque haya reinicios o dos pasadas a la vez.
+ */
+export const familyPushLog = pgTable(
+  'family_push_log',
+  {
+    householdId: text('household_id')
+      .notNull()
+      .references(() => households.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.householdId, t.key] })],
+);
+
 // ---------- Type helpers -------------------------------------------------
 
 export type User = typeof users.$inferSelect;
@@ -761,4 +1010,10 @@ export type Thermostat = typeof thermostats.$inferSelect;
 export type AcUnit = typeof acUnits.$inferSelect;
 export type Vacuum = typeof vacuums.$inferSelect;
 export type LitterBox = typeof litterBoxes.$inferSelect;
+export type FamilyMember = typeof familyMembers.$inferSelect;
+export type FamilyEvent = typeof familyEvents.$inferSelect;
+export type FamilyCalendar = typeof familyCalendars.$inferSelect;
+export type FamilyTask = typeof familyTasks.$inferSelect;
+export type FamilyNote = typeof familyNotes.$inferSelect;
+export type KioskDevice = typeof kioskDevices.$inferSelect;
 export type Passkey = typeof passkeys.$inferSelect;

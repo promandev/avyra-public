@@ -1,0 +1,50 @@
+import 'server-only';
+
+import { addFamilyNote, deleteFamilyNote } from '../family-notes';
+import { setTaskDone } from '../family-tasks';
+import type { FamilyActor } from '../family-types';
+import type { KioskPrincipal } from '../kiosk-auth';
+import { madridDate } from '../madrid-time';
+import { addShoppingItem, assertAlexaList, updateShoppingItem } from '../shopping';
+import type { KioskAction } from './action-input';
+import { getKioskList } from './data';
+
+export type KioskActionResult = { status: 200 } | { status: 400 | 403 | 404 | 502; error: string };
+
+/** Sólo la primera lista, y además se comprueba que es de Alexa, como en la app. */
+async function checkList(householdId: string, listId: string): Promise<boolean> {
+  const list = await getKioskList(householdId);
+  if (!list || list.id !== listId) return false;
+  await assertAlexaList(listId);
+  return true;
+}
+
+export async function runKioskAction(kiosk: KioskPrincipal, input: KioskAction): Promise<KioskActionResult> {
+  const actor: FamilyActor = { kind: 'kiosk', deviceId: kiosk.deviceId, name: kiosk.name };
+  const hh = kiosk.householdId;
+
+  switch (input.action) {
+    case 'task.toggle':
+      return (await setTaskDone(hh, actor, input.id, madridDate(), input.done))
+        ? { status: 200 }
+        : { status: 404, error: 'not_found' };
+    case 'note.add': {
+      const r = await addFamilyNote(hh, actor, input.body, input.color);
+      return r.ok ? { status: 200 } : { status: 400, error: r.error };
+    }
+    case 'note.delete':
+      return (await deleteFamilyNote(hh, input.id)) ? { status: 200 } : { status: 404, error: 'not_found' };
+    case 'shopping.add':
+    case 'shopping.toggle': {
+      try {
+        if (!(await checkList(hh, input.list))) return { status: 403, error: 'list_not_allowed' };
+        if (input.action === 'shopping.add') await addShoppingItem(input.list, input.item);
+        else await updateShoppingItem(input.list, input.uid, { completed: input.done });
+        return { status: 200 };
+      } catch (err) {
+        console.error('[kiosk] shopping write failed:', err instanceof Error ? err.message : err);
+        return { status: 502, error: 'unavailable' };
+      }
+    }
+  }
+}

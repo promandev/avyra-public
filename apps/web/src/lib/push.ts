@@ -23,6 +23,7 @@ const CATEGORY_COLUMN = {
   heating: users.pushHeating,
   ac: users.pushAc,
   printer: users.pushPrinter,
+  family: users.pushFamily,
 } as const;
 
 export interface PushPayload {

@@ -14,6 +14,7 @@ export const PUSH_CATEGORIES = [
   'vacuum',
   'litter',
   'printer',
+  'family',
 ] as const;
 
 export type PushCategory = (typeof PUSH_CATEGORIES)[number];

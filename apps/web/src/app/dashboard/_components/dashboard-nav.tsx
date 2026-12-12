@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
+  CalendarHeart,
   Camera,
   Cat,
   ChevronDown,
@@ -77,6 +78,7 @@ const domoticsGroup: NavGroup = {
 /** Menú principal. Las secciones nuevas del hogar se añaden aquí, sueltas o en un grupo. */
 const primaryNav: NavEntry[] = [
   domoticsGroup,
+  { href: '/dashboard/family', labelKey: 'family', icon: CalendarHeart, enabled: true },
   { href: '/dashboard/printer', labelKey: 'printer', icon: Printer, enabled: true },
   { href: '/dashboard/shopping', labelKey: 'shopping', icon: ShoppingCart, enabled: true },
   {

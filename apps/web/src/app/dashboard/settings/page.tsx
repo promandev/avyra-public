@@ -33,6 +33,7 @@ export default async function SettingsPage() {
       pushVacuum: users.pushVacuum,
       pushLitter: users.pushLitter,
       pushPrinter: users.pushPrinter,
+      pushFamily: users.pushFamily,
     })
     .from(users)
     .where(eq(users.id, session.user.id))
@@ -54,6 +55,7 @@ export default async function SettingsPage() {
       vacuum: userRow.pushVacuum,
       litter: userRow.pushLitter,
       printer: userRow.pushPrinter,
+      family: userRow.pushFamily,
     },
   };
 

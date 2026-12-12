@@ -69,6 +69,9 @@ export const config = {
     // Las subidas (impresora y explorador de Sistema) también quedan fuera:
     // cuando pasan por el middleware, Next corta el cuerpo a 10 MB y el
     // fichero llegaría truncado. Son respuestas JSON, no necesitan la CSP.
-    '/((?!_next/static|_next/image|favicon.ico|icons/|manifest.webmanifest|api/printer/jobs|api/system/files/upload).*)',
+    // El kiosco queda fuera también: manda su propia CSP (ver lib/kiosk/html.ts),
+    // porque la de aquí lleva un nonce y `upgrade-insecure-requests`, que en
+    // Safari 12 romperían sus estilos y su script.
+    '/((?!_next/static|_next/image|favicon.ico|icons/|manifest.webmanifest|api/printer/jobs|api/system/files/upload|kiosk/|kiosk-assets/).*)',
   ],
 };

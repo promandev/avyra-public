@@ -77,6 +77,12 @@ const config: NextConfig = {
           { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
         ],
       },
+      {
+        // El secreto de un kiosco va en la URL: no debe salir ni como referente.
+        // Va detrás de la regla general porque, con la misma clave, gana la última.
+        source: '/kiosk/:path*',
+        headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
+      },
     ];
   },
 };
