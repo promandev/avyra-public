@@ -35,6 +35,7 @@ export interface AgendaEventRow {
   rrule: string | null;
   exdates: string[];
   memberIds: string[];
+  createdByKioskId?: string | null;
 }
 
 /** Una ocurrencia ya expandida de un calendario externo o de un feed de fútbol. */
@@ -119,6 +120,7 @@ export function buildAgenda(input: AgendaInput): AgendaEntry[] {
           readOnly: false,
           location: ev.location,
           recurring: ev.rrule != null,
+          ...(ev.createdByKioskId && !ev.rrule ? { removable: true } : {}),
         });
       }
     }

@@ -11,6 +11,7 @@
   var IDLE_MS = 30 * 1000;
   var TYPING_IDLE_MS = 2 * 60 * 1000;
   var POP_MS = 450;
+  var ARMED_MS = 4000;
   var SCROLLERS = '.challenge-list, .page-body, .scroll, .wx-home';
   // Caja que avisa de que hay más y lista que se desplaza dentro de ella.
   var OVERFLOWS = [['.page', '.page-body'], ['.kid', '.challenge-list'], ['.view', '.scroll']];
@@ -116,6 +117,54 @@
     errorTimer = setTimeout(function () { show('kiosk-error', false); }, 4000);
   }
 
+  var savedTimer = null;
+  function flashSaved() {
+    show('kiosk-saved', true);
+    clearTimeout(savedTimer);
+    savedTimer = setTimeout(function () { show('kiosk-saved', false); }, 2500);
+  }
+
+  /* ---------- formularios para añadir ---------- */
+  function formOpen() {
+    return Boolean(document.querySelector('.sheet-toggle:checked'));
+  }
+
+  function resetSheet(sheet) {
+    var form = sheet.querySelector('form');
+    form.reset();
+    form.querySelector('.sheet-error').hidden = true;
+  }
+
+  function closeSheets() {
+    all('.sheet-toggle:checked').forEach(function (toggle) {
+      toggle.checked = false;
+      resetSheet(toggle.parentNode.querySelector('.sheet'));
+    });
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  }
+
+  /** Tocar un día de la semana abre el evento nuevo en ese día. */
+  function addOn(day) {
+    var toggle = document.getElementById('add-event');
+    if (!toggle) return;
+    var sheet = toggle.parentNode.querySelector('.sheet');
+    resetSheet(sheet);
+    var radio = sheet.querySelector('input[name="day"][value="' + day + '"]');
+    if (radio) radio.checked = true;
+    toggle.checked = true;
+  }
+
+  /** Una opción quita la contraria: día suelto o de la semana; hoy/mañana o días fijos. */
+  function exclusive(input) {
+    var form = input.form;
+    var other = { day: 'date', date: 'day', when: 'wd', wd: 'when' }[input.name];
+    if (!form || !other) return;
+    form.querySelectorAll('input[name="' + other + '"]').forEach(function (el) {
+      if (el.type === 'date') el.value = '';
+      else el.checked = false;
+    });
+  }
+
   /* ---------- secciones y menú ---------- */
   function closeMenu() {
     var toggle = document.getElementById('rail-open');
@@ -150,6 +199,7 @@
 
   function showSaver() {
     closeMenu();
+    closeSheets();
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     body.classList.add('saving');
     section = 'calendar';
@@ -173,7 +223,7 @@
 
   function checkIdle() {
     if (saving()) return;
-    if (Date.now() - lastTouch >= (pendingText() ? TYPING_IDLE_MS : IDLE_MS)) showSaver();
+    if (Date.now() - lastTouch >= (pendingText() || formOpen() ? TYPING_IDLE_MS : IDLE_MS)) showSaver();
   }
 
   /* ---------- refresco ---------- */
@@ -207,7 +257,8 @@
       var parsed = new DOMParser().parseFromString(await response.text(), 'text/html');
       var fresh = parsed.getElementById('kiosk-root');
       if (!fresh) throw new Error('no root');
-      if (mine !== latest) return;
+      // Con un formulario abierto no se repinta: se llevaría lo que se está escribiendo.
+      if (mine !== latest || formOpen()) return;
       // Repintar no puede devolver al principio la lista que se estaba usando.
       var sameWeek = parsed.body.getAttribute('data-week') === body.getAttribute('data-week');
       var tops = Array.prototype.map.call(all(SCROLLERS), function (el) { return el.scrollTop; });
@@ -236,7 +287,7 @@
   }
 
   function maybeRefresh() {
-    var using = !saving() && (pendingText() || Date.now() - lastTouch < IDLE_MS);
+    var using = !saving() && (pendingText() || formOpen() || Date.now() - lastTouch < IDLE_MS);
     if (Date.now() - lastRefresh >= nextDelay && !using) refresh();
   }
 
@@ -245,7 +296,7 @@
     var parts = [];
     for (var i = 0; i < form.elements.length; i++) {
       var el = form.elements[i];
-      if (!el.name || (el.type === 'radio' && !el.checked)) continue;
+      if (!el.name || ((el.type === 'radio' || el.type === 'checkbox') && !el.checked)) continue;
       parts.push(encodeURIComponent(el.name) + '=' + encodeURIComponent(el.value));
     }
     return parts.join('&');
@@ -305,6 +356,22 @@
       body: payload,
     });
     if (!response.ok) throw new Error('status ' + response.status);
+    return response.json();
+  }
+
+  /**
+   * «¿Seguro?» en el propio botón, tocando dos veces: dentro de la app no hay
+   * diálogos del navegador (`confirm` devuelve siempre que no).
+   */
+  function confirmed(form) {
+    var question = form.getAttribute('data-confirm');
+    if (!question) return true;
+    var button = form.querySelector('button');
+    if (button.classList.contains('armed')) return true;
+    button.classList.add('armed');
+    button.setAttribute('data-question', question);
+    setTimeout(function () { button.classList.remove('armed'); }, ARMED_MS);
+    return false;
   }
 
   async function submit(form) {
@@ -312,8 +379,16 @@
     var faces = kind === 'challenge.mark' ? form.parentNode : null;
     var lock = faces || form;
     if (lock.getAttribute('data-sending')) return;
-    var question = form.getAttribute('data-confirm');
-    if (question && !window.confirm(question)) return;
+    if (!confirmed(form)) return;
+    var adding = kind === 'event.add' || kind === 'task.add';
+    if (adding) {
+      var title = form.elements.namedItem('title');
+      if (!title.value.trim()) {
+        form.querySelector('.sheet-error').hidden = false;
+        title.focus();
+        return;
+      }
+    }
 
     var payload = encode(form);
     var isToggle = kind === 'task.toggle' || kind === 'shopping.toggle';
@@ -329,8 +404,15 @@
     if (kind === 'calendar.refresh') button.classList.add('is-busy');
     lock.setAttribute('data-sending', '1');
     try {
-      await send(form, payload);
-      if (kind === 'screen.away') {
+      var result = await send(form, payload);
+      if (kind === 'screen.brightness') {
+        all('[data-brightness]').forEach(function (el) { el.textContent = result.brightness + '%'; });
+        post({ type: 'sync', version: 1 });
+      } else if (adding) {
+        closeSheets();
+        await refresh();
+        flashSaved();
+      } else if (kind === 'screen.away') {
         // La app pregunta ya a Avyra y apaga; debajo queda el salvapantallas.
         post({ type: 'sync', version: 1 });
         body.setAttribute('data-away', '1');
@@ -367,9 +449,22 @@
     submit(form);
   });
 
+  document.addEventListener('change', function (event) {
+    var input = event.target;
+    if (input.classList.contains('sheet-toggle')) {
+      if (!input.checked) resetSheet(input.parentNode.querySelector('.sheet'));
+      return;
+    }
+    exclusive(input);
+  });
+
   document.addEventListener('click', function (event) {
     var link = event.target.closest ? event.target.closest('a') : null;
-    if (!link) return;
+    if (!link) {
+      var page = event.target.closest ? event.target.closest('.page[data-day]') : null;
+      if (page && !event.target.closest('form')) addOn(page.getAttribute('data-day'));
+      return;
+    }
     if (link.id === 'kiosk-saver') {
       // El primer toque sólo quita el salvapantallas.
       event.preventDefault();

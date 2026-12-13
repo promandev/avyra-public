@@ -98,7 +98,7 @@ test('el calendario va de lunes a domingo con hoy destacado y es la sección por
   const { root } = render();
   assert.match(root, /class="view view-calendar on"/);
   const calendar = view(root, 'calendar');
-  const pages = [...calendar.matchAll(/<article class="page([^"]*)">\s*<h2><span class="page-weekday">([^<]+)</g)];
+  const pages = [...calendar.matchAll(/<article class="page([^"]*)" data-day="[^"]+">\s*<h2><span class="page-weekday">([^<]+)</g)];
   assert.deepEqual(pages.map((p) => p[2]), ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']);
   assert.deepEqual(pages.map((p) => p[1]!.trim()), ['is-past', 'is-past', 'is-today', '', '', '', 'is-sunday']);
   assert.match(calendar, /10:00/);
@@ -172,7 +172,7 @@ test('lista blanca de acciones', () => {
   assert.deepEqual(parseKioskAction(form({ action: 'calendar.refresh', w: '99' })), { action: 'calendar.refresh', week: 8 });
   for (const bad of [
     { action: 'event.create', title: 'x' },
-    { action: 'task.delete', id: 'a' },
+    { action: 'task.update', id: 'a' },
     { action: 'task.toggle', id: 'a', done: 'yes' },
     { action: 'shopping.add', item: 'sin lista' },
     { action: 'shopping.add', list: 'todo.x', item: 'x'.repeat(201) },
@@ -206,4 +206,47 @@ test('settle: resultado, fallo y timeout', async () => {
   } finally {
     console.error = silence;
   }
+});
+
+test('añadir desde la pantalla: sin hora es de todo el día y la fecha suelta manda', () => {
+  const allDay = parseKioskAction(form({ action: 'event.add', title: ' Cole ', day: '2026-12-10', category: 'school', w: '1' }));
+  assert.equal(allDay?.action, 'event.add');
+  if (allDay?.action === 'event.add') {
+    assert.deepEqual([allDay.event.title, allDay.event.allDay, allDay.event.startDate, allDay.week], ['Cole', true, '2026-12-10', 1]);
+    assert.equal(allDay.event.remindMinutes, null);
+  }
+  const timed = parseKioskAction(form({ action: 'event.add', title: 'Dentista', day: '2026-12-10', date: '2027-01-07', time: '17:30' }));
+  if (timed?.action !== 'event.add') assert.fail('esperaba un evento');
+  assert.equal(timed.event.startsAt?.toISOString(), '2027-01-07T16:30:00.000Z');
+  const bads: Record<string, string>[] = [{ title: '', day: '2026-12-10' }, { title: 'x' }, { title: 'x', day: '2026-12-10', category: 'boda' }];
+  for (const bad of bads) {
+    assert.equal(parseKioskAction(form({ action: 'event.add', ...bad })), null);
+  }
+});
+
+test('añadir desde la pantalla: cuándo toca una tarea', () => {
+  const task = (fields: Record<string, string>) => {
+    const parsed = parseKioskAction(form({ action: 'task.add', title: 'Regar', ...fields }), '2026-12-31');
+    if (parsed?.action !== 'task.add') assert.fail('esperaba una tarea');
+    return [parsed.task.schedule, parsed.task.dueDate, parsed.task.weekdays];
+  };
+  assert.deepEqual(task({}), ['once', '2026-12-31', []]);
+  assert.deepEqual(task({ when: 'tomorrow' }), ['once', '2027-01-01', []]);
+  assert.deepEqual(task({ when: 'daily' }), ['daily', null, []]);
+  const weekly = form({ action: 'task.add', title: 'Judo' });
+  weekly.append('wd', '1');
+  weekly.append('wd', '3');
+  const parsed = parseKioskAction(weekly, '2026-12-31');
+  assert.deepEqual(parsed?.action === 'task.add' ? [parsed.task.schedule, parsed.task.weekdays] : null, ['weekly', [1, 3]]);
+  assert.equal(parseKioskAction(form({ action: 'task.add', title: 'x', when: 'nunca' })), null);
+});
+
+test('borrar, brillo y a qué sección se vuelve', () => {
+  assert.deepEqual(parseKioskAction(form({ action: 'task.delete', id: 'a' })), { action: 'task.delete', id: 'a' });
+  assert.equal(parseKioskAction(form({ action: 'event.delete', id: '' })), null);
+  assert.equal(parseKioskAction(form({ action: 'screen.brightness', direction: 'max' })), null);
+  assert.deepEqual(
+    (['event.add', 'event.delete', 'task.add', 'task.delete', 'screen.brightness'] as const).map(sectionForAction),
+    ['calendar', 'calendar', 'tasks', 'tasks', 'calendar'],
+  );
 });

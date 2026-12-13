@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import {
   familyEventMembers,
   familyEvents,
@@ -50,6 +50,7 @@ export async function createFamilyEvent(
       rrule: input.rrule,
       remindMinutes: input.remindMinutes,
       createdByUserId: actor.kind === 'user' ? actor.userId : null,
+      createdByKioskId: actor.kind === 'kiosk' ? actor.deviceId : null,
     });
     if (memberIds.length > 0) {
       await tx.insert(familyEventMembers).values(memberIds.map((memberId) => ({ eventId: id, memberId })));
@@ -103,6 +104,25 @@ export async function deleteFamilyEvent(householdId: string, eventId: string): P
   const rows = await getDb()
     .delete(familyEvents)
     .where(and(eq(familyEvents.id, eventId), eq(familyEvents.householdId, householdId)))
+    .returning({ id: familyEvents.id });
+  return rows.length > 0;
+}
+
+/**
+ * Borrado desde una pantalla: sólo lo que se añadió desde una. Si en Avyra se
+ * convirtió después en una serie, tampoco.
+ */
+export async function deleteKioskEvent(householdId: string, eventId: string): Promise<boolean> {
+  const rows = await getDb()
+    .delete(familyEvents)
+    .where(
+      and(
+        eq(familyEvents.id, eventId),
+        eq(familyEvents.householdId, householdId),
+        isNotNull(familyEvents.createdByKioskId),
+        isNull(familyEvents.rrule),
+      ),
+    )
     .returning({ id: familyEvents.id });
   return rows.length > 0;
 }

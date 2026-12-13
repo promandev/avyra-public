@@ -2,17 +2,21 @@ import 'server-only';
 
 import { refreshHouseholdFeeds } from '../family-calendars';
 import { setChallengeMark } from '../family-challenges';
+import { createFamilyEvent, deleteKioskEvent } from '../family-events';
 import { addFamilyNote, deleteFamilyNote } from '../family-notes';
-import { setTaskDone } from '../family-tasks';
+import { createFamilyTask, deleteKioskTask, setTaskDone } from '../family-tasks';
 import type { FamilyActor } from '../family-types';
 import type { KioskPrincipal } from '../kiosk-auth';
-import { setAwayFromScreen } from '../kiosk-control';
+import { setAwayFromScreen, stepBrightnessFromScreen } from '../kiosk-control';
 import { madridDate } from '../madrid-time';
 import { addShoppingItem, assertAlexaList, updateShoppingItem } from '../shopping';
 import type { KioskAction } from './action-input';
 import { getKioskList } from './data';
+import { isNight } from './respond';
 
-export type KioskActionResult = { status: 200 } | { status: 400 | 403 | 404 | 409 | 502; error: string };
+export type KioskActionResult =
+  | { status: 200; brightness?: number }
+  | { status: 400 | 403 | 404 | 409 | 502; error: string };
 
 /** Sólo la primera lista, y además se comprueba que es de Alexa, como en la app. */
 async function checkList(householdId: string, listId: string): Promise<boolean> {
@@ -39,6 +43,23 @@ export async function runKioskAction(kiosk: KioskPrincipal, input: KioskAction):
     case 'screen.away':
       await setAwayFromScreen(kiosk.deviceId);
       return { status: 200 };
+    case 'screen.brightness':
+      return {
+        status: 200,
+        brightness: await stepBrightnessFromScreen(kiosk.deviceId, input.direction, isNight(new Date())),
+      };
+    case 'event.add': {
+      const r = await createFamilyEvent(hh, actor, input.event);
+      return r.ok ? { status: 200 } : { status: 400, error: r.error };
+    }
+    case 'event.delete':
+      return (await deleteKioskEvent(hh, input.id)) ? { status: 200 } : { status: 404, error: 'not_found' };
+    case 'task.add': {
+      const r = await createFamilyTask(hh, actor, input.task);
+      return r.ok ? { status: 200 } : { status: 400, error: r.error };
+    }
+    case 'task.delete':
+      return (await deleteKioskTask(hh, input.id)) ? { status: 200 } : { status: 404, error: 'not_found' };
     case 'task.toggle':
       return (await setTaskDone(hh, actor, input.id, madridDate(), input.done))
         ? { status: 200 }

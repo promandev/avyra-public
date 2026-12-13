@@ -324,6 +324,79 @@ main { position: absolute; top: 0; right: 0; bottom: 0; left: 76px; }
 .note form { position: absolute; top: 2px; right: 2px; }
 .del { display: flex; align-items: center; justify-content: center; width: 46px; height: 46px; border: 0; background: none; color: #1c1430; opacity: .6; }
 
+/* ---------- añadir y borrar ---------- */
+.page { cursor: pointer; }
+.sheet-toggle { position: absolute; opacity: 0; width: 1px; height: 1px; left: -10px; }
+.sheet, .sheet-scrim { display: none; position: absolute; }
+.sheet-scrim { top: 0; right: 0; bottom: 0; left: 0; z-index: 6; background: rgba(18, 8, 40, .5); }
+/* Arriba: el teclado del iPad tapa la mitad de abajo. */
+.sheet {
+  top: 10px; left: 16px; right: 16px; z-index: 7; padding: 14px 16px 10px; max-height: 500px; overflow-y: auto;
+  background: var(--page); border-radius: 18px; box-shadow: 0 24px 60px -16px rgba(20, 8, 48, .55);
+}
+.sheet-toggle:checked + .sheet-scrim, .sheet-toggle:checked + .sheet-scrim + .sheet { display: block; }
+.sheet-row { display: flex; flex-wrap: wrap; align-items: center; margin-bottom: 2px; }
+.sheet-row > * { margin: 0 6px 6px 0; }
+.sheet-title {
+  flex: 1; min-width: 0; height: 48px; box-sizing: border-box; padding: 0 14px; font-size: 21px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 14px; -webkit-appearance: none;
+}
+.sheet-row .sheet-close { margin-right: 0; }
+.sheet-error { margin: -2px 0 8px; color: var(--sunday); font-weight: 600; font-size: 16px; }
+.sheet-hint, .sheet-note { color: var(--muted); font-size: 16px; }
+.sheet-note { margin-top: 2px; }
+.chip { position: relative; display: block; }
+.chip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.chip span {
+  display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 48px; height: 46px; padding: 0 13px;
+  border: 1px solid var(--line); border-radius: 13px; font-weight: 600; font-size: 17px; white-space: nowrap;
+}
+.chip input:checked + span { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
+.chip input:checked + span .dot { box-shadow: 0 0 0 2px #fff; }
+.chip .dot { margin-right: 7px; }
+.sheet-emojis .chip span { min-width: 42px; padding: 0 4px; font-size: 22px; }
+.sheet-emojis > * { margin-right: 3px; }
+.field { display: flex; align-items: center; height: 46px; font-size: 17px; font-weight: 600; }
+.field input {
+  box-sizing: border-box; height: 46px; margin-left: 8px; padding: 0 10px; min-width: 124px; font-size: 18px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 13px; color: var(--ink); -webkit-appearance: none;
+}
+
+.ev { position: relative; }
+.ev.is-removable { padding-bottom: 34px; }
+.ev-del { position: absolute; right: -2px; bottom: -2px; }
+.ev-del .del { width: 36px; height: 36px; }
+/* Fuera de las notas (que son siempre claras) el aspa sigue al tema. */
+.ev-del .del, .task-del .del { color: var(--ink); }
+.ev-del .del.armed, .task-del .del.armed { color: #fff; }
+.ev-del .del .i { width: 18px; height: 18px; }
+.ev.has-icon .ev-title, .ev .ev-title { word-break: break-word; }
+.task-row { display: flex; align-items: center; }
+.group .task-row > form:first-child { flex: 1; min-width: 0; padding-right: 0; }
+.group .task-row > .task-del { padding: 0 4px 0 0; }
+.group h2 + .task-row .check { border-top: 0; }
+.del.armed { position: relative; opacity: 1; background: var(--sunday); color: #fff; border-radius: 14px; }
+.del.armed:after {
+  content: attr(data-question); position: absolute; right: 100%; top: 50%; margin: -17px 6px 0 0; padding: 0 12px; height: 34px;
+  line-height: 34px; white-space: nowrap; border-radius: 10px; background: var(--sunday); color: #fff; font-size: 15px; font-weight: 700;
+}
+
+/* En una hoja estrecha no cabe un globo: lo dice el propio botón. */
+.ev-del .del.armed { width: auto; padding: 0 8px; }
+.ev-del .del.armed:after { position: static; margin: 0 0 0 4px; padding: 0; height: auto; line-height: 1; background: none; }
+
+.rail-light { display: none; flex: 0 0 auto; align-items: center; height: 60px; }
+body.can-away .rail-light[hidden] { display: flex; }
+.light-icon { display: flex; flex: 0 0 76px; align-items: center; justify-content: center; height: 60px; cursor: pointer; }
+.light-icon .i { width: 28px; height: 28px; }
+.rail-light form, .rail-light b { display: none; }
+.rail-toggle:checked ~ .rail .rail-light form, .rail-toggle:checked ~ .rail .rail-light b { display: block; }
+.rail-light button {
+  display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; padding: 0;
+  border: 1px solid rgba(255, 255, 255, .25); border-radius: 14px; background: none; color: #fff;
+}
+.rail-light b { width: 62px; text-align: center; font-size: 19px; font-variant-numeric: tabular-nums; color: #fff; }
+
 /* ---------- el tiempo ---------- */
 .wx-top { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); grid-gap: 12px; margin-bottom: 12px; flex: 0 0 auto; }
 .wx-now { display: flex; align-items: center; height: 206px; box-sizing: border-box; padding: 18px 24px; }
@@ -355,6 +428,7 @@ main { position: absolute; top: 0; right: 0; bottom: 0; left: 76px; }
 }
 .toast.offline { background: #ffd36b; color: #2b1c00; }
 .toast.error { background: #c32b35; color: #fff; }
+.toast.saved { background: #1f7f52; color: #fff; }
 .toast[hidden] { display: none; }
 /* El aviso no tapa nada: el contenido se encoge para dejarle sitio. */
 .toast:not([hidden]) ~ #kiosk-root main { bottom: 46px; }

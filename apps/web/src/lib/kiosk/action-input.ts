@@ -1,10 +1,13 @@
 /**
- * Lista blanca de lo que se puede hacer desde un kiosco. Todo lo demás (eventos,
- * personas, calendarios, equipos, pantallas, ajustes) no existe para él.
+ * Lista blanca de lo que se puede hacer desde un kiosco. Todo lo demás (editar,
+ * borrar lo creado en Avyra, personas, calendarios, equipos, pantallas, ajustes)
+ * no existe para él.
  */
 
 import { isFace, type Face } from '../family-challenges-logic.ts';
-import { isDayString } from '../madrid-time.ts';
+import { parseEventInput, type NormalizedEvent } from '../family-event-input.ts';
+import { parseTaskInput, type NormalizedTask } from '../family-tasks-logic.ts';
+import { addDays, isDayString, madridDate } from '../madrid-time.ts';
 import { parseWeek } from './sections.ts';
 
 export type KioskAction =
@@ -17,7 +20,13 @@ export type KioskAction =
   | { action: 'challenge.mark'; id: string; day: string; level: Face | null }
   | { action: 'calendar.refresh'; week: number }
   /** Apaga esta pantalla hasta que alguien la toque. */
-  | { action: 'screen.away' };
+  | { action: 'screen.away' }
+  /** Un escalón más o menos de brillo, el de día o el de noche según la hora. */
+  | { action: 'screen.brightness'; direction: 'up' | 'down' }
+  | { action: 'event.add'; event: NormalizedEvent; week: number }
+  | { action: 'event.delete'; id: string; week: number }
+  | { action: 'task.add'; task: NormalizedTask }
+  | { action: 'task.delete'; id: string };
 
 export const SHOPPING_ITEM_MAX = 200;
 
@@ -31,8 +40,40 @@ const flag = (form: FormData, key: string): boolean | null => {
 };
 const id = (v: string): boolean => v.length > 0 && v.length <= 200;
 
+/** Sin hora es de todo el día. Sin repetición ni recordatorio: eso, en Avyra. */
+function eventFrom(form: FormData): NormalizedEvent | null {
+  const time = text(form, 'time');
+  const parsed = parseEventInput({
+    title: text(form, 'title'),
+    category: text(form, 'category') || 'event',
+    memberIds: form.getAll('member').filter((v): v is string => typeof v === 'string' && v !== ''),
+    allDay: !time,
+    // La fecha suelta («otro día») manda sobre los días de la semana a la vista.
+    startDate: text(form, 'date') || text(form, 'day'),
+    startTime: time,
+  });
+  return parsed.ok ? parsed.value : null;
+}
+
+function taskFrom(form: FormData, today: string): NormalizedTask | null {
+  const when = text(form, 'when') || 'today';
+  if (!['today', 'tomorrow', 'daily'].includes(when)) return null;
+  // Si se marca algún día de la semana, es semanal esos días.
+  const weekdays = form.getAll('wd').map(Number);
+  const once = weekdays.length === 0 && when !== 'daily';
+  const parsed = parseTaskInput({
+    title: text(form, 'title'),
+    emoji: text(form, 'emoji'),
+    memberId: text(form, 'member'),
+    schedule: weekdays.length > 0 ? 'weekly' : once ? 'once' : 'daily',
+    weekdays,
+    dueDate: once ? (when === 'today' ? today : addDays(today, 1)) : '',
+  });
+  return parsed.ok ? parsed.value : null;
+}
+
 /** `null` si la acción no está en la lista o le faltan datos: se responde 400. */
-export function parseKioskAction(form: FormData): KioskAction | null {
+export function parseKioskAction(form: FormData, today = madridDate()): KioskAction | null {
   switch (text(form, 'action')) {
     case 'task.toggle': {
       const done = flag(form, 'done');
@@ -68,6 +109,24 @@ export function parseKioskAction(form: FormData): KioskAction | null {
       return { action: 'calendar.refresh', week: parseWeek(text(form, 'w')) };
     case 'screen.away':
       return { action: 'screen.away' };
+    case 'screen.brightness': {
+      const direction = text(form, 'direction');
+      return direction === 'up' || direction === 'down' ? { action: 'screen.brightness', direction } : null;
+    }
+    case 'event.add': {
+      const event = eventFrom(form);
+      return event ? { action: 'event.add', event, week: parseWeek(text(form, 'w')) } : null;
+    }
+    case 'event.delete':
+      return id(text(form, 'id'))
+        ? { action: 'event.delete', id: text(form, 'id'), week: parseWeek(text(form, 'w')) }
+        : null;
+    case 'task.add': {
+      const task = taskFrom(form, today);
+      return task ? { action: 'task.add', task } : null;
+    }
+    case 'task.delete':
+      return id(text(form, 'id')) ? { action: 'task.delete', id: text(form, 'id') } : null;
     default:
       return null;
   }

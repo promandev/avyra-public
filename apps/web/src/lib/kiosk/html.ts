@@ -67,6 +67,7 @@ export interface PageOptions {
   /** Textos que usa el script. */
   offlineText: string;
   errorText: string;
+  savedText: string;
   /** Datos que el script lee de `<body data-…>`. */
   data?: Record<string, string>;
 }
@@ -98,6 +99,7 @@ export function renderPage(o: PageOptions): string {
 ${o.overlay ?? ''}
 <div id="kiosk-offline" class="toast offline" hidden>${o.offlineText}</div>
 <div id="kiosk-error" class="toast error" hidden>${o.errorText}</div>
+<div id="kiosk-saved" class="toast saved" hidden>${o.savedText}</div>
 <div id="kiosk-root">${o.content}</div>
 <script src="/kiosk-assets/kiosk.js?v=${v}" defer></script>
 </body>

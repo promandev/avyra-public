@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import {
   familyMembers,
   familyTaskCompletions,
@@ -28,6 +28,7 @@ const toRow = (t: FamilyTask): TaskRow => ({
   schedule: t.schedule,
   weekdays: t.weekdays,
   dueDate: t.dueDate,
+  ...(t.createdByKioskId ? { removable: true } : {}),
 });
 
 async function memberInHousehold(householdId: string, memberId: string | null): Promise<boolean> {
@@ -65,6 +66,7 @@ export async function createFamilyTask(
     weekdays: input.weekdays,
     dueDate: input.dueDate,
     createdByUserId: actor.kind === 'user' ? actor.userId : null,
+    createdByKioskId: actor.kind === 'kiosk' ? actor.deviceId : null,
   });
   return { ok: true, id };
 }
@@ -95,6 +97,17 @@ export async function deleteFamilyTask(householdId: string, taskId: string): Pro
   const rows = await getDb()
     .delete(familyTasks)
     .where(and(eq(familyTasks.id, taskId), eq(familyTasks.householdId, householdId)))
+    .returning({ id: familyTasks.id });
+  return rows.length > 0;
+}
+
+/** Borrado desde una pantalla: sólo las que se añadieron desde una. */
+export async function deleteKioskTask(householdId: string, taskId: string): Promise<boolean> {
+  const rows = await getDb()
+    .delete(familyTasks)
+    .where(
+      and(eq(familyTasks.id, taskId), eq(familyTasks.householdId, householdId), isNotNull(familyTasks.createdByKioskId)),
+    )
     .returning({ id: familyTasks.id });
   return rows.length > 0;
 }

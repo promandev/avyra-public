@@ -817,6 +817,8 @@ export const familyEvents = pgTable(
       .default(sql`'{}'::date[]`),
     remindMinutes: integer('remind_minutes'),
     createdByUserId: text('created_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    /** Si se añadió desde una pantalla: sólo eso se puede borrar desde ella. */
+    createdByKioskId: text('created_by_kiosk_id').references(() => kioskDevices.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -948,6 +950,8 @@ export const familyTasks = pgTable(
       .default(sql`'{}'::smallint[]`),
     dueDate: date('due_date', { mode: 'string' }),
     createdByUserId: text('created_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    /** Si se añadió desde una pantalla: sólo eso se puede borrar desde ella. */
+    createdByKioskId: text('created_by_kiosk_id').references(() => kioskDevices.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

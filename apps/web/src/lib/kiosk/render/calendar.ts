@@ -4,6 +4,7 @@ import type { AgendaEntry } from '../../family-types.ts';
 import { html, safeColor, type Raw } from '../html.ts';
 import { WEEK_MAX, WEEK_MIN } from '../sections.ts';
 import type { CalendarView, KioskData, MemberView } from '../view.ts';
+import { eventSheet } from './add.ts';
 import {
   actionUrl,
   baseUrl,
@@ -40,17 +41,26 @@ export function entryTime(ctx: RenderContext, entry: AgendaEntry): string {
   return formatTime(ctx.locale, entry.start);
 }
 
-function eventRow(ctx: RenderContext, entry: AgendaEntry, members: Map<string, MemberView>): Raw {
+function eventRow(ctx: RenderContext, entry: AgendaEntry, members: Map<string, MemberView>, week: number): Raw {
   const colors = entry.memberIds.map((id) => members.get(id)?.color).filter((c): c is string => Boolean(c));
   const list = colors.length > 0 ? colors : [entry.color];
   const name = entryIcon(entry);
   const allDay = entry.allDay || !entry.start;
   // «Todo el día» a secas; un partido aplazado o sin hora tiene que seguir diciéndolo.
   const plainAllDay = allDay && !(entry.source === 'match' && (entry.match?.postponed || entry.match?.timeTbc));
-  return html`<li class="ev${allDay ? ' ev-allday' : ''}${name ? ' has-icon' : ''}" style="background:${tint(list[0]!, 0.15)}">
+  return html`<li class="ev${allDay ? ' ev-allday' : ''}${name ? ' has-icon' : ''}${entry.removable ? ' is-removable' : ''}" style="background:${tint(list[0]!, 0.15)}">
 <span class="ev-time">${list.map((c) => html`<i class="dot" style="background:${safeColor(c)}"></i>`)}<span class="ev-when${plainAllDay ? ' is-allday' : ''}">${entryTime(ctx, entry)}</span>${name ? icon(name) : ''}</span>
 <span class="ev-title">${entryTitle(ctx, entry)}</span>${
     entry.location ? html`<span class="ev-where">${entry.location}</span>` : ''
+  }${
+    entry.removable
+      ? html`<form method="post" action="${actionUrl(ctx.token)}" data-kiosk="event.delete" data-confirm="${ctx.t('confirmDeleteEvent')}" class="ev-del">
+<input type="hidden" name="action" value="event.delete">
+<input type="hidden" name="id" value="${entry.sourceId}">
+<input type="hidden" name="w" value="${week}">
+<button type="submit" class="del" aria-label="${ctx.t('delete')}">${icon('close')}</button>
+</form>`
+      : ''
   }
 </li>`;
 }
@@ -61,15 +71,16 @@ function dayPage(
   index: number,
   today: string,
   members: Map<string, MemberView>,
+  week: number,
 ): Raw {
   const { t, locale } = ctx;
   const state = `${day.day === today ? ' is-today' : ''}${day.day < today ? ' is-past' : ''}${index === 6 ? ' is-sunday' : ''}`;
-  return html`<article class="page${state}">
+  return html`<article class="page${state}" data-day="${day.day}">
 <h2><span class="page-weekday">${capitalize(formatDay(locale, day.day, { weekday: 'long' }))}</span> <span class="page-number">${formatDay(locale, day.day, { day: 'numeric' })}</span></h2>
 <div class="page-body">${
     day.entries.length === 0
       ? html`<p class="free">${t('free')}</p>`
-      : html`<ul>${day.entries.map((e) => eventRow(ctx, e, members))}</ul>`
+      : html`<ul>${day.entries.map((e) => eventRow(ctx, e, members, week))}</ul>`
   }</div>
 </article>`;
 }
@@ -108,6 +119,7 @@ ${weekLink(ctx, week + 1, t('nextWeek'), icon('next'), 'sq')}
 <input type="hidden" name="w" value="${week}">
 <button type="submit" class="btn sq refresh" aria-label="${t('refresh')}">${icon('refresh')}</button>
 </form>
+${calendar ? html`<label for="add-event" class="btn sq primary" aria-label="${t('addEvent')}">${icon('plus')}</label>` : ''}
 </div>
 <div class="bar-now">
 <b data-clock>${formatTime(locale, data.now)}</b>
@@ -116,8 +128,9 @@ ${weekLink(ctx, week + 1, t('nextWeek'), icon('next'), 'sq')}
 </header>
 ${
     calendar
-      ? html`<div class="week" style="grid-template-columns:${columns}">${days.map((d, i) => dayPage(ctx, d, i, data.today, members))}</div>
-${nextMatches(ctx, calendar)}`
+      ? html`<div class="week" style="grid-template-columns:${columns}">${days.map((d, i) => dayPage(ctx, d, i, data.today, members, week))}</div>
+${nextMatches(ctx, calendar)}
+${eventSheet(ctx, days.map((d) => d.day), data.today, week, data.members)}`
       : html`<p class="empty">${t('unavailable')}</p>`
   }`;
 }

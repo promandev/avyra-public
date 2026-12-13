@@ -17,6 +17,8 @@ export interface TaskRow {
   /** 0 = lunes … 6 = domingo. */
   weekdays: number[];
   dueDate: string | null;
+  /** Se añadió desde una pantalla: desde ella se puede borrar. */
+  removable?: boolean;
 }
 
 export interface CompletionRow {

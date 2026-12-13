@@ -143,6 +143,8 @@ export async function loadKiosk(
           override: control.value.screenOverride,
           offStart: control.value.offStart,
           offEnd: control.value.offEnd,
+          dayBrightness: control.value.dayBrightness,
+          nightBrightness: control.value.nightBrightness,
         }
       : null,
   };

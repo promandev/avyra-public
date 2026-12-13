@@ -79,6 +79,8 @@ export interface AgendaEntry {
   readOnly: boolean;
   location: string | null;
   recurring: boolean;
+  /** Se añadió desde una pantalla: desde ella se puede borrar. */
+  removable?: boolean;
   /** Edad que cumple, sólo en cumpleaños. */
   age?: number;
   /** Datos del partido, sólo en `match`. */

@@ -36,7 +36,7 @@ export interface KioskMarkup {
 export function renderKiosk(ctx: RenderContext, data: KioskData): KioskMarkup {
   return {
     saver: renderSaver(ctx, data),
-    root: html`${renderNav(ctx, data.section)}
+    root: html`${renderNav(ctx, data)}
 <main>${SECTIONS.map(
       (s) => html`<section class="view view-${s}${s === data.section ? ' on' : ''}" data-view="${s}">${VIEWS[s](ctx, data)}</section>`,
     )}</main>`,

@@ -300,7 +300,7 @@ function base(sceneName: string, url: URL): KioskData {
             })),
           },
         },
-    screen: { away: false, override: 'auto', offStart: 0, offEnd: 480 },
+    screen: { away: false, override: 'auto', offStart: 0, offEnd: 480, dayBrightness: 80, nightBrightness: 15 },
   };
 }
 

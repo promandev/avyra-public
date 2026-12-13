@@ -6,6 +6,7 @@ import {
   DEFAULT_CONTROL,
   endScreenAway,
   startScreenAway,
+  stepBrightness,
   effectiveControl,
   isOnline,
   nextBoundary,
@@ -125,4 +126,13 @@ test('el informe puede dar por terminado un «Me voy», y nada más', () => {
   assert.equal(statusSchema.parse({ ...report, awayEnded: 3, away: false }).awayEnded, 3);
   assert.equal('away' in statusSchema.parse({ ...report, away: false }), false);
   assert.equal(statusSchema.safeParse({ ...report, awayEnded: -1 }).success, false);
+});
+
+test('el brillo desde la pantalla va por escalones y respeta los mínimos de Avyra', () => {
+  assert.equal(stepBrightness(80, 'up', false), 90);
+  assert.equal(stepBrightness(85, 'down', false), 80);
+  assert.equal(stepBrightness(100, 'up', false), 100);
+  assert.equal(stepBrightness(5, 'down', false), 5);
+  assert.equal(stepBrightness(5, 'down', true), 1);
+  assert.equal(stepBrightness(1, 'up', true), 5);
 });

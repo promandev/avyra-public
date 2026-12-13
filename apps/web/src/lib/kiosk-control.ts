@@ -11,6 +11,7 @@ import {
   isOnline,
   shouldPersist,
   startScreenAway,
+  stepBrightness,
   statusSchema,
   type KioskControl,
   type KioskStatus,
@@ -78,6 +79,20 @@ export async function setAwayFromScreen(deviceId: string, now = new Date()): Pro
 export async function endAwayFromScreen(deviceId: string, seq: number, now = new Date()): Promise<void> {
   const next = endScreenAway(await readKioskControl(deviceId, now), seq);
   if (next) await saveFromScreen(deviceId, next, now);
+}
+
+/** Sube o baja el brillo que toca ahora (el de día o el de noche) y lo devuelve. */
+export async function stepBrightnessFromScreen(
+  deviceId: string,
+  direction: 'up' | 'down',
+  night: boolean,
+  now = new Date(),
+): Promise<number> {
+  const current = await readKioskControl(deviceId, now);
+  const key = night ? 'nightBrightness' : 'dayBrightness';
+  const value = stepBrightness(current[key], direction, night);
+  await saveFromScreen(deviceId, { ...current, [key]: value }, now);
+  return value;
 }
 
 export async function updateKioskControlSettings(

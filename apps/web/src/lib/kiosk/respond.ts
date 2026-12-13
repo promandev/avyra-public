@@ -42,6 +42,7 @@ export function pageResponse(ctx: RenderContext, lang: string, data: KioskData, 
     reloadUrl: `/kiosk/${ctx.token}`,
     offlineText: ctx.t('offline'),
     errorText: ctx.t('actionError'),
+    savedText: ctx.t('saved'),
     data: {
       locale: ctx.locale,
       section: data.section,

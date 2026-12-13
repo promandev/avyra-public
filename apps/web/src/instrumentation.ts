@@ -534,6 +534,11 @@ export async function register() {
           CONSTRAINT "family_rewards_prize_chk" CHECK (char_length("prize") <= 80)
         );
         CREATE INDEX IF NOT EXISTS "family_rewards_household_idx" ON "family_rewards" ("household_id");
+
+        -- Añadir desde la pantalla (0025). No es crítica: sin ella sólo falla la
+        -- sección Familia y el kiosco al leer eventos y tareas.
+        ALTER TABLE "family_events" ADD COLUMN IF NOT EXISTS "created_by_kiosk_id" text REFERENCES "kiosk_devices"("id") ON DELETE SET NULL;
+        ALTER TABLE "family_tasks" ADD COLUMN IF NOT EXISTS "created_by_kiosk_id" text REFERENCES "kiosk_devices"("id") ON DELETE SET NULL;
       `);
       console.log('[db] Schema fallback applied');
 

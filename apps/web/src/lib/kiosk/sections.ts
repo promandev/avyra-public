@@ -19,8 +19,8 @@ export function parseWeek(value: unknown): number {
 
 /** A qué sección vuelve cada acción cuando no hay JavaScript. */
 export function sectionForAction(action: KioskAction['action']): Section {
-  if (action === 'task.toggle') return 'tasks';
+  if (action.startsWith('task.')) return 'tasks';
   if (action === 'challenge.mark') return 'challenges';
-  if (action === 'calendar.refresh' || action === 'screen.away') return 'calendar';
+  if (action === 'calendar.refresh' || action.startsWith('screen.') || action.startsWith('event.')) return 'calendar';
   return action.startsWith('note.') ? 'notes' : 'shopping';
 }

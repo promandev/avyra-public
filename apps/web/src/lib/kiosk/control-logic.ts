@@ -98,6 +98,21 @@ export function applyPatch(current: KioskControl, patch: KioskControlPatch, now:
   return next;
 }
 
+const BRIGHTNESS_STEPS = [1, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+
+/**
+ * El siguiente escalón de brillo desde la pantalla. Los mínimos son los de Avyra:
+ * 5 de día (que no parezca apagada) y 1 de noche.
+ */
+export function stepBrightness(value: number, direction: 'up' | 'down', night: boolean): number {
+  const min = night ? 1 : 5;
+  const next =
+    direction === 'up'
+      ? BRIGHTNESS_STEPS.find((s) => s > value)
+      : [...BRIGHTNESS_STEPS].reverse().find((s) => s < value);
+  return Math.max(min, next ?? value);
+}
+
 /** «Me voy», pulsado en la pantalla. */
 export function startScreenAway(current: KioskControl, now: Date): KioskControl {
   return {

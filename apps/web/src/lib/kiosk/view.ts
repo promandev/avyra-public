@@ -79,6 +79,9 @@ export interface ScreenSettings {
   /** Minutos desde medianoche. */
   offStart: number;
   offEnd: number;
+  /** En tanto por ciento, como en Avyra. */
+  dayBrightness: number;
+  nightBrightness: number;
 }
 
 export interface KioskData {
