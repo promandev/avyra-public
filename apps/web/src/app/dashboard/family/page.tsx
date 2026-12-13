@@ -7,6 +7,8 @@ import { getFamilyAccess } from '@/lib/family-access';
 import { getAgenda } from '@/lib/family-agenda';
 import { filterAgendaByMember, groupByDay } from '@/lib/family-agenda-merge';
 import { getUpcomingMatches, listFamilyCalendars } from '@/lib/family-calendars';
+import { getChallengeWeek } from '@/lib/family-challenges';
+import { childBoards, weekDays, weekStart } from '@/lib/family-challenges-logic';
 import { listFamilyEvents } from '@/lib/family-events';
 import { listFamilyMembers, listLinkableUsers } from '@/lib/family-members';
 import { listFamilyNotes } from '@/lib/family-notes';
@@ -19,6 +21,7 @@ import { addDays, madridDate, madridWallClock } from '@/lib/madrid-time';
 
 import { PageHeader } from '../_components/page-header';
 import { AgendaView } from './_components/agenda-view';
+import { ChallengesView } from './_components/challenges-view';
 import type { EventFormValues } from './_components/event-sheet';
 import { FootballView } from './_components/football-view';
 import { NotesView } from './_components/notes-view';
@@ -32,7 +35,7 @@ export async function generateMetadata() {
   return { title: t('title') };
 }
 
-const TABS = ['agenda', 'tasks', 'notes', 'football', 'settings'] as const;
+const TABS = ['agenda', 'tasks', 'challenges', 'notes', 'football', 'settings'] as const;
 type Tab = (typeof TABS)[number];
 const AGENDA_DAYS = 60;
 
@@ -74,7 +77,7 @@ function toFormValues(e: Awaited<ReturnType<typeof listFamilyEvents>>[number]): 
 export default async function FamilyPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; member?: string }>;
+  searchParams: Promise<{ tab?: string; member?: string; week?: string }>;
 }) {
   const access = await getFamilyAccess();
   if (!access) notFound();
@@ -101,6 +104,23 @@ export default async function FamilyPage({
         dueDate: x.dueDate,
       }));
       return <TasksView today={groups} all={all} members={memberOptions} />;
+    }
+
+    if (tab === 'challenges') {
+      const previous = params.week === 'prev';
+      const monday = addDays(weekStart(today), previous ? -7 : 0);
+      const boards = childBoards(members, await getChallengeWeek(householdId, monday), monday);
+      return (
+        <ChallengesView
+          boards={boards.map((b) => ({
+            ...b,
+            member: { id: b.member.id, name: b.member.name, color: b.member.color, emoji: b.member.emoji },
+          }))}
+          days={weekDays(monday)}
+          today={today}
+          previous={previous}
+        />
+      );
     }
 
     if (tab === 'notes') {

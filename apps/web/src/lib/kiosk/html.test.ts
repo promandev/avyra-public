@@ -35,13 +35,16 @@ test('la página lleva las metas de iOS, el icono, la versión y ningún script 
   const page = renderPage({
     lang: 'es', title: 'Casa <1>', bodyClass: 'night', version: '0.15.5', content: html`<p>hola</p>`,
     offlineText: 'Sin conexión', errorText: 'No se pudo', data: { locale: 'es', 'x-bad key!': 'v"1' },
+    reloadUrl: '/kiosk/abc', overlay: html`<a id="kiosk-saver"></a>`,
   });
   assert.match(page, /^<!DOCTYPE html>/);
   assert.match(page, /apple-mobile-web-app-capable" content="yes"/);
   assert.match(page, /href="\/icons\/apple-touch-icon\.png"/);
   assert.match(page, /kiosk\.css\?v=0\.15\.5/);
   assert.match(page, /<script src="\/kiosk-assets\/kiosk\.js\?v=0\.15\.5" defer><\/script>/);
-  assert.match(page, /<noscript><meta http-equiv="refresh" content="300"><\/noscript>/);
+  assert.match(page, /<noscript><meta http-equiv="refresh" content="300; url=\/kiosk\/abc"><\/noscript>/);
+  // El salvapantallas queda fuera de lo que se refresca.
+  assert.match(page, /<a id="kiosk-saver"><\/a>\n<div id="kiosk-offline"[^\n]*\n<div id="kiosk-error"[^\n]*\n<div id="kiosk-root">/);
   assert.match(page, /<body class="night" data-locale="es" data-x-badkey="v&quot;1">/);
   assert.match(page, /<title>Casa &lt;1&gt;<\/title>/);
   assert.equal((page.match(/<script/g) ?? []).length, 1);
@@ -54,6 +57,7 @@ test('cabeceras del kiosco: no-store, sin referrer, noindex y CSP propia', () =>
   assert.match(h.get('x-robots-tag')!, /noindex/);
   const csp = h.get('content-security-policy')!;
   assert.match(csp, /script-src 'self'(;|$)/);
+  assert.match(csp, /font-src 'self'(;|$)/);
   assert.ok(!csp.includes('strict-dynamic') && !csp.includes('nonce'));
   assert.ok(!csp.includes('upgrade-insecure-requests'), 'en dev no se sube a https');
   assert.match(kioskHeaders({ production: true, contentType: 'x' }).get('content-security-policy')!, /upgrade-insecure-requests/);

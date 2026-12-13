@@ -4,11 +4,11 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { familyCalendars, familyMembers, getDb, type FamilyCalendar } from '@pradomotica/db';
 import { z } from 'zod';
 import { decrypt, encrypt } from './crypto';
-import { createFeedCache } from './feed-cache';
+import { createFeedCache, createThrottle } from './feed-cache';
 import { buildAgenda, type ExternalOccurrence } from './family-agenda-merge';
 import { MEMBER_COLORS, type AgendaEntry } from './family-types';
 import { findTeamPreset, toMatchOccurrence, UPCOMING_DAYS, upcomingMatches } from './football';
-import { parseCalendar, type ParsedCalendar } from './ical-events';
+import { addressesInFeedUrl, parseCalendar, type ParsedCalendar } from './ical-events';
 import { fetchIcs, IcalFetchError, normalizeCalendarUrl, type IcalFetchErrorCode } from './ical-fetch';
 import { newId } from './id';
 import { addDays, madridDate } from './madrid-time';
@@ -21,10 +21,17 @@ const COLD_WAIT_MS = 8_000;
 const SAVE_WAIT_MS = 11_000;
 /** La agenda de la app mira 60 días; los partidos, 30. */
 const WINDOW_AHEAD_DAYS = 90;
+/** Hacia atrás: el kiosco enseña la semana anterior entera, de lunes a domingo. */
+const WINDOW_BEHIND_DAYS = 14;
+const MANUAL_REFRESH_EVERY_MS = 60_000;
 
 // En `globalThis` para que rutas, acciones y el temporizador compartan caché.
-const holder = globalThis as unknown as { familyFeeds?: ReturnType<typeof createFeedCache<ParsedCalendar>> };
+const holder = globalThis as unknown as {
+  familyFeeds?: ReturnType<typeof createFeedCache<ParsedCalendar>>;
+  familyFeedRefresh?: ReturnType<typeof createThrottle>;
+};
 const cache = (holder.familyFeeds ??= createFeedCache<ParsedCalendar>());
+const mayRefresh = (holder.familyFeedRefresh ??= createThrottle(MANUAL_REFRESH_EVERY_MS));
 
 async function saveStatus(id: string, error: IcalFetchErrorCode | null): Promise<void> {
   const db = getDb();
@@ -45,26 +52,52 @@ async function saveStatus(id: string, error: IcalFetchErrorCode | null): Promise
 const errorCode = (error: unknown): IcalFetchErrorCode =>
   error instanceof IcalFetchError ? error.code : 'not_calendar';
 
-function readFeed(
-  row: FamilyCalendar,
-  waitMs = COLD_WAIT_MS,
-  onDone?: (error: IcalFetchErrorCode | null) => void,
-): Promise<ParsedCalendar | null> {
-  return cache.get(`${row.id}:${row.urlEnc}`, {
+const feedKey = (row: FamilyCalendar) => `${row.id}:${row.urlEnc}`;
+
+function feedOptions(row: FamilyCalendar, waitMs: number, onDone?: (error: IcalFetchErrorCode | null) => void) {
+  return {
     ttlMs: TTL_MS[row.kind],
     coldWaitMs: waitMs,
     load: async () => {
-      const text = await fetchIcs(decrypt(row.urlEnc));
+      const url = decrypt(row.urlEnc);
+      const text = await fetchIcs(url);
       const today = madridDate();
-      return parseCalendar(text, addDays(today, -1), addDays(today, WINDOW_AHEAD_DAYS));
+      return parseCalendar(text, addDays(today, -WINDOW_BEHIND_DAYS), addDays(today, WINDOW_AHEAD_DAYS), {
+        selfAddresses: addressesInFeedUrl(url),
+      });
     },
-    onSettled: (error) => {
+    onSettled: (error: unknown) => {
       const code = error === null ? null : errorCode(error);
       onDone?.(code);
       // Ni la URL ni el detalle del error van al log: sólo el código.
       void saveStatus(row.id, code).catch(() => console.error('[family] calendar status write failed'));
     },
-  });
+  };
+}
+
+function readFeed(
+  row: FamilyCalendar,
+  waitMs = COLD_WAIT_MS,
+  onDone?: (error: IcalFetchErrorCode | null) => void,
+): Promise<ParsedCalendar | null> {
+  return cache.get(feedKey(row), feedOptions(row, waitMs, onDone));
+}
+
+/**
+ * Vuelve a descargar los calendarios del hogar sin esperar a que caduquen: lo
+ * que se acaba de dictar a un asistente se ve en cuanto el proveedor lo publica.
+ * Como mucho una vez por minuto.
+ */
+export async function refreshHouseholdFeeds(householdId: string): Promise<'refreshed' | 'throttled'> {
+  if (!mayRefresh(householdId)) return 'throttled';
+  const rows = await getDb()
+    .select()
+    .from(familyCalendars)
+    .where(and(eq(familyCalendars.householdId, householdId), eq(familyCalendars.enabled, true)));
+  await Promise.all(
+    rows.map((row) => cache.reload(feedKey(row), feedOptions(row, COLD_WAIT_MS)).catch(() => null)),
+  );
+  return 'refreshed';
 }
 
 function toOccurrences(row: FamilyCalendar, feed: ParsedCalendar): ExternalOccurrence[] {

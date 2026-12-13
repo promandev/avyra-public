@@ -54,12 +54,16 @@ export function safeColor(value: unknown, fallback = '#8B8D98'): string {
 export interface PageOptions {
   lang: string;
   title: string;
-  /** Clase del `<body>`: `night` o vacío. */
+  /** Clases del `<body>`: `night`, `saving`… */
   bodyClass: string;
   /** Versión de la app, para saltarse la caché de CSS y JS. */
   version: string;
-  /** Cuerpo de la página (dentro de `#kiosk-root`). */
+  /** Cuerpo de la página (dentro de `#kiosk-root`, que es lo que se refresca). */
   content: Raw;
+  /** Lo que va fuera de `#kiosk-root`: el salvapantallas. */
+  overlay?: Raw;
+  /** Sin JavaScript se recarga aquí cada 5 minutos: la dirección base, o sea, en reposo. */
+  reloadUrl: string;
   /** Textos que usa el script. */
   offlineText: string;
   errorText: string;
@@ -81,18 +85,20 @@ export function renderPage(o: PageOptions): string {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Avyra">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#24163F">
 <meta name="format-detection" content="telephone=no">
 <meta name="robots" content="noindex, nofollow">
 <title>${o.title}</title>
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="icon" href="/icons/favicon-32x32.png">
 <link rel="stylesheet" href="/kiosk-assets/kiosk.css?v=${v}">
-<noscript><meta http-equiv="refresh" content="300"></noscript>
+<noscript><meta http-equiv="refresh" content="300; url=${o.reloadUrl}"></noscript>
 </head>
 <body class="${o.bodyClass}"${raw(dataAttrs)}>
-<div id="kiosk-root">${o.content}</div>
+${o.overlay ?? ''}
 <div id="kiosk-offline" class="toast offline" hidden>${o.offlineText}</div>
 <div id="kiosk-error" class="toast error" hidden>${o.errorText}</div>
+<div id="kiosk-root">${o.content}</div>
 <script src="/kiosk-assets/kiosk.js?v=${v}" defer></script>
 </body>
 </html>
@@ -112,6 +118,7 @@ export function kioskHeaders(opts: { production: boolean; contentType: string })
     `style-src 'self' 'unsafe-inline'`,
     `img-src 'self' data:`,
     `connect-src 'self'`,
+    `font-src 'self'`,
     `form-action 'self'`,
     `base-uri 'none'`,
     `frame-ancestors 'none'`,

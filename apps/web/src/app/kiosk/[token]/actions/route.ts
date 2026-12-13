@@ -2,6 +2,7 @@ import { resolveKiosk } from '@/lib/kiosk-auth';
 import { parseKioskAction } from '@/lib/kiosk/action-input';
 import { runKioskAction } from '@/lib/kiosk/actions';
 import { kioskJson, kioskNotFound, kioskRedirect } from '@/lib/kiosk/respond';
+import { sectionForAction } from '@/lib/kiosk/sections';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,8 +21,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
   if (wantsJson) {
     return kioskJson(result.status, result.status === 200 ? { ok: true } : { ok: false, error: result.error });
   }
-  // Sin JavaScript se vuelve a la vista, que enseña el estado real; sólo un
+  // Sin JavaScript se vuelve a la sección, que enseña el estado real; sólo un
   // intento de escribir donde no toca responde con error.
   if (result.status === 403) return kioskJson(403, { ok: false, error: result.error });
-  return kioskRedirect(token);
+  return kioskRedirect(token, sectionForAction(input.action), input.action === 'calendar.refresh' ? input.week : 0);
 }

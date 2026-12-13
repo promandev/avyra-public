@@ -72,9 +72,41 @@ export function createFeedCache<T>(now: () => number = Date.now) {
       return entry.data ?? null;
     },
 
+    /**
+     * Descarga ya, aunque lo guardado siga fresco o el último intento fallara.
+     * Espera como mucho `coldWaitMs`; si falla o tarda, queda lo de antes.
+     */
+    async reload(key: string, options: FeedRead<T>): Promise<T | null> {
+      let entry = entries.get(key);
+      if (!entry) {
+        entry = { fetchedAt: 0, failedAt: 0 };
+        entries.set(key, entry);
+      }
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        refresh(entry, options),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, options.coldWaitMs);
+        }),
+      ]);
+      clearTimeout(timer);
+      return entry.data ?? null;
+    },
+
     /** Olvida las claves que empiecen así (calendario editado o borrado). */
     forget(prefix: string): void {
       for (const key of entries.keys()) if (key.startsWith(prefix)) entries.delete(key);
     },
+  };
+}
+
+/** Deja pasar una vez cada `ms` por clave: el botón de actualizar no martillea al proveedor. */
+export function createThrottle(ms: number, now: () => number = Date.now) {
+  const last = new Map<string, number>();
+  return (key: string): boolean => {
+    const previous = last.get(key);
+    if (previous !== undefined && now() - previous < ms) return false;
+    last.set(key, now());
+    return true;
   };
 }

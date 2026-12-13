@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createFeedCache } from './feed-cache.ts';
+import { createFeedCache, createThrottle } from './feed-cache.ts';
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -63,4 +63,32 @@ test('en frío espera como mucho el tope y no lanza descargas repetidas', async 
   const pending = cache.get('a', options);
   release('otra');
   assert.equal(await pending, 'otra');
+});
+
+test('recargar descarga aunque lo guardado siga fresco, y si falla queda lo de antes', async () => {
+  const cache = createFeedCache<string>();
+  let calls = 0;
+  let fail = false;
+  const options = {
+    ttlMs: 60_000,
+    coldWaitMs: 50,
+    load: async () => {
+      calls++;
+      if (fail) throw new Error('caido');
+      return `v${calls}`;
+    },
+  };
+  assert.equal(await cache.get('a', options), 'v1');
+  assert.equal(await cache.reload('a', options), 'v2');
+  fail = true;
+  assert.equal(await cache.reload('a', options), 'v2');
+  assert.equal(await cache.get('a', options), 'v2');
+});
+
+test('el limitador deja pasar una vez por intervalo y por clave', () => {
+  let clock = 0;
+  const allow = createThrottle(60_000, () => clock);
+  assert.deepEqual([allow('a'), allow('a'), allow('b')], [true, false, true]);
+  clock = 60_000;
+  assert.equal(allow('a'), true);
 });

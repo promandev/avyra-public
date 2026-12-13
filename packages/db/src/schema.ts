@@ -976,6 +976,75 @@ export const familyTaskCompletions = pgTable(
   (t) => [primaryKey({ columns: [t.taskId, t.day] })],
 );
 
+/**
+ * Retos de los niños (weekdays: 0 = lunes … 6 = domingo). Van aparte de las
+ * tareas: sólo son de niños, tienen tres niveles y suman para un premio.
+ */
+export const familyChallenges = pgTable(
+  'family_challenges',
+  {
+    id: text('id').primaryKey(),
+    householdId: text('household_id')
+      .notNull()
+      .references(() => households.id, { onDelete: 'cascade' }),
+    memberId: text('member_id')
+      .notNull()
+      .references(() => familyMembers.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    emoji: text('emoji'),
+    weekdays: smallint('weekdays').array().notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdByUserId: text('created_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('family_challenges_household_idx').on(t.householdId),
+    check('family_challenges_title_chk', sql`char_length(${t.title}) BETWEEN 1 AND 60`),
+    check('family_challenges_weekdays_chk', sql`cardinality(${t.weekdays}) > 0`),
+  ],
+);
+
+/** La carita de un reto en un día. Sin fila = sin marcar. */
+export const familyChallengeMarks = pgTable(
+  'family_challenge_marks',
+  {
+    challengeId: text('challenge_id')
+      .notNull()
+      .references(() => familyChallenges.id, { onDelete: 'cascade' }),
+    day: date('day', { mode: 'string' }).notNull(),
+    level: text('level', { enum: ['green', 'orange', 'red'] }).notNull(),
+    markedAt: timestamp('marked_at', { withTimezone: true }).notNull().defaultNow(),
+    byUserId: text('by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    byKioskId: text('by_kiosk_id').references(() => kioskDevices.id, { onDelete: 'set null' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.challengeId, t.day] }),
+    check('family_challenge_marks_level_chk', sql`${t.level} IN ('green', 'orange', 'red')`),
+  ],
+);
+
+/** El premio semanal de un niño: cuántas caritas verdes y qué se gana. */
+export const familyRewards = pgTable(
+  'family_rewards',
+  {
+    memberId: text('member_id')
+      .primaryKey()
+      .references(() => familyMembers.id, { onDelete: 'cascade' }),
+    householdId: text('household_id')
+      .notNull()
+      .references(() => households.id, { onDelete: 'cascade' }),
+    goal: integer('goal').notNull(),
+    prize: text('prize').notNull().default(''),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('family_rewards_household_idx').on(t.householdId),
+    check('family_rewards_goal_chk', sql`${t.goal} BETWEEN 1 AND 200`),
+    check('family_rewards_prize_chk', sql`char_length(${t.prize}) <= 80`),
+  ],
+);
+
 /** Tablón de notas cortas. `author_name` es una foto del nombre al escribirla. */
 export const familyNotes = pgTable(
   'family_notes',

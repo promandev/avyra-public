@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseCalendar } from './ical-events.ts';
+import { addressesInFeedUrl, parseCalendar } from './ical-events.ts';
 
 const cal = (...events: string[]) =>
   ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//test//ES', 'X-WR-CALNAME:Prueba', ...events, 'END:VCALENDAR'].join('\r\n');
@@ -59,4 +59,35 @@ test('lo que queda fuera del rango no sale y la basura lanza', () => {
   const text = cal(event('UID:v', 'SUMMARY:Viejo', 'DTSTART:20200101T100000Z', 'DTEND:20200101T110000Z'));
   assert.equal(parseCalendar(text, '2026-06-01', '2026-06-30').occurrences.length, 0);
   assert.throws(() => parseCalendar('<html>', '2026-06-01', '2026-06-30'));
+});
+
+test('las invitaciones que rechazó la cuenta propia no salen', () => {
+  const guest = (status: string, who = 'yo@example.com') => `ATTENDEE;CUTYPE=INDIVIDUAL;PARTSTAT=${status};CN=x:mailto:${who}`;
+  const text = cal(
+    event('UID:no', 'SUMMARY:Rechazada', 'DTSTART:20260610T100000Z', 'DTEND:20260610T110000Z', guest('DECLINED')),
+    event('UID:si', 'SUMMARY:Aceptada', 'DTSTART:20260610T120000Z', 'DTEND:20260610T130000Z', guest('ACCEPTED')),
+    event('UID:otro', 'SUMMARY:Rechaza otro', 'DTSTART:20260610T140000Z', 'DTEND:20260610T150000Z', guest('DECLINED', 'otra@example.com'), guest('ACCEPTED')),
+    event('UID:serie', 'SUMMARY:Serie', 'DTSTART:20260610T160000Z', 'DTEND:20260610T170000Z', 'RRULE:FREQ=DAILY;COUNT=3', guest('ACCEPTED')),
+    event('UID:serie', 'SUMMARY:Serie', 'RECURRENCE-ID:20260611T160000Z', 'DTSTART:20260611T160000Z', 'DTEND:20260611T170000Z', guest('DECLINED')),
+  );
+  const titles = (self: string[]) =>
+    parseCalendar(text, '2026-06-10', '2026-06-20', { selfAddresses: self })
+      .occurrences.map((o) => `${o.title} ${o.day.slice(8)}`)
+      .sort();
+
+  assert.deepEqual(titles(['YO@example.com']), ['Aceptada 10', 'Rechaza otro 10', 'Serie 10', 'Serie 12']);
+  // Sin saber cuál es la cuenta propia no se oculta nada.
+  assert.equal(titles([]).length, 6);
+});
+
+test('la cuenta propia sale de la dirección o del nombre del calendario', () => {
+  assert.deepEqual(
+    addressesInFeedUrl('https://calendar.google.com/calendar/ical/yo%40example.com/private-abc/basic.ics'),
+    ['yo@example.com'],
+  );
+  assert.deepEqual(addressesInFeedUrl('https://example.com/equipos/basket.ics'), []);
+  const text = cal(
+    event('UID:no', 'SUMMARY:Rechazada', 'DTSTART:20260610T100000Z', 'DTEND:20260610T110000Z', 'ATTENDEE;PARTSTAT=DECLINED:mailto:yo@example.com'),
+  ).replace('X-WR-CALNAME:Prueba', 'X-WR-CALNAME:yo@example.com');
+  assert.equal(parseCalendar(text, '2026-06-10', '2026-06-10').occurrences.length, 0);
 });

@@ -38,6 +38,9 @@ export const FAMILY_COLOR = '#8B8D98';
 export const MEMBER_EMOJIS = ['👨', '👩', '🧒', '👧', '👦', '👶', '👴', '👵', '🐶', '🐱', '🦊', '🐻', '🐼', '🐰', '🦁', '🐸', '🦄', '🐵'] as const;
 export const TASK_EMOJIS = ['🗑️', '🍽️', '🛏️', '🧹', '🧺', '🎒', '📚', '✏️', '🦷', '🚿', '🐶', '🐱', '🌱', '🛒', '🎹', '⚽', '🏊', '💊'] as const;
 
+/** Los de las tareas y unos cuantos más, todos de Unicode 11 o anterior. */
+export const CHALLENGE_EMOJIS = [...TASK_EMOJIS, '🧸', '👕', '🥦', '🧼', '😴'] as const;
+
 export const NOTE_COLORS = ['yellow', 'green', 'blue', 'pink'] as const;
 export type NoteColor = (typeof NOTE_COLORS)[number];
 export const NOTE_MAX_LENGTH = 280;

@@ -43,8 +43,49 @@ const textOf = (value: unknown): string | null => {
   return text ? text : null;
 };
 
-function toOccurrence(event: ICAL.Event, start: ICAL.Time, end: ICAL.Time): IcsOccurrence | null {
+const asAddress = (value: unknown): string =>
+  String(value ?? '')
+    .replace(/^mailto:/i, '')
+    .trim()
+    .toLowerCase();
+
+const isAddress = (value: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value);
+
+/**
+ * La cuenta dueña del calendario, sacada de la propia dirección: las de Google
+ * son `…/calendar/ical/<cuenta>/private-…/basic.ics`. No se guarda en ningún sitio.
+ */
+export function addressesInFeedUrl(url: string): string[] {
+  const segment = /\/calendar\/ical\/([^/]+)\//.exec(url)?.[1];
+  if (!segment) return [];
+  try {
+    const address = asAddress(decodeURIComponent(segment));
+    return isAddress(address) ? [address] : [];
+  } catch {
+    return [];
+  }
+}
+
+/** La invitación que la cuenta propia rechazó: Google la oculta y aquí también. */
+function declinedBy(component: ICAL.Component, self: ReadonlySet<string>): boolean {
+  if (self.size === 0) return false;
+  return component
+    .getAllProperties('attendee')
+    .some(
+      (attendee) =>
+        String(attendee.getParameter('partstat') ?? '').toUpperCase() === 'DECLINED' &&
+        self.has(asAddress(attendee.getFirstValue())),
+    );
+}
+
+function toOccurrence(
+  event: ICAL.Event,
+  start: ICAL.Time,
+  end: ICAL.Time,
+  self: ReadonlySet<string>,
+): IcsOccurrence | null {
   if (textOf(event.component.getFirstPropertyValue('status'))?.toUpperCase() === 'CANCELLED') return null;
+  if (declinedBy(event.component, self)) return null;
   const base = {
     uid: event.uid ?? '',
     title: textOf(event.summary) ?? '—',
@@ -64,9 +105,19 @@ function toOccurrence(event: ICAL.Event, start: ICAL.Time, end: ICAL.Time): IcsO
 }
 
 /** Ocurrencias que tocan [fromDay, toDay]. Lanza si el texto no es un calendario. */
-export function parseCalendar(text: string, fromDay: string, toDay: string): ParsedCalendar {
+export function parseCalendar(
+  text: string,
+  fromDay: string,
+  toDay: string,
+  options: { selfAddresses?: string[] } = {},
+): ParsedCalendar {
   const root = new ICAL.Component(ICAL.parse(text) as unknown[]);
   if (root.name !== 'vcalendar') throw new Error('not a calendar');
+  const calName = textOf(root.getFirstPropertyValue('x-wr-calname'));
+  // El calendario principal suele llamarse como la cuenta.
+  const self = new Set(
+    [...(options.selfAddresses ?? []), calName ?? ''].map(asAddress).filter(isAddress),
+  );
 
   const masters: ICAL.Component[] = [];
   const exceptions = new Map<string, ICAL.Component[]>();
@@ -89,7 +140,7 @@ export function parseCalendar(text: string, fromDay: string, toDay: string): Par
   const single = (component: ICAL.Component) => {
     // `exceptions: []` evita que cada evento recorra el calendario entero.
     const event = new ICAL.Event(component, { exceptions: [] });
-    push(toOccurrence(event, event.startDate, event.endDate));
+    push(toOccurrence(event, event.startDate, event.endDate, self));
   };
 
   const oldest = addDays(fromDay, -LOOKBACK_DAYS);
@@ -103,7 +154,7 @@ export function parseCalendar(text: string, fromDay: string, toDay: string): Par
       exceptions.delete(uid);
       const event = new ICAL.Event(master, { exceptions: own });
       if (!event.isRecurring()) {
-        push(toOccurrence(event, event.startDate, event.endDate));
+        push(toOccurrence(event, event.startDate, event.endDate, self));
         continue;
       }
       const iterator = event.iterator();
@@ -114,7 +165,7 @@ export function parseCalendar(text: string, fromDay: string, toDay: string): Par
         if (day > newest) break;
         if (day < oldest) continue;
         const details = event.getOccurrenceDetails(next);
-        push(toOccurrence(details.item, details.startDate, details.endDate));
+        push(toOccurrence(details.item, details.startDate, details.endDate, self));
       }
       // Ocurrencias muy antiguas que alguien ha movido a una fecha de ahora.
       for (const component of own) {
@@ -137,5 +188,5 @@ export function parseCalendar(text: string, fromDay: string, toDay: string): Par
     }
   }
 
-  return { calName: textOf(root.getFirstPropertyValue('x-wr-calname')), occurrences: out };
+  return { calName, occurrences: out };
 }

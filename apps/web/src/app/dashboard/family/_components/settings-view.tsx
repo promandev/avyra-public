@@ -359,6 +359,7 @@ function CalendarsBlock({ calendars, members }: { calendars: FamilyCalendarView[
           />
         ))}
       </ul>
+      <p className="mt-2 text-xs text-muted-foreground">{t('settings.calendarsAlexa')}</p>
       {editing && (
         <CalendarSheet kind="calendar" calendar={editing.calendar} members={members} onClose={() => setEditing(null)} />
       )}

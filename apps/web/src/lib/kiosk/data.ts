@@ -3,21 +3,29 @@ import 'server-only';
 import { eq } from 'drizzle-orm';
 import { getDb, households } from '@pradomotica/db';
 import { getAgenda } from '../family-agenda';
+import { groupByDay } from '../family-agenda-merge';
 import { getUpcomingMatches } from '../family-calendars';
+import { getChallengeWeek } from '../family-challenges';
+import { childBoards, weekStart } from '../family-challenges-logic';
 import { listFamilyMembers } from '../family-members';
 import { listFamilyNotes } from '../family-notes';
 import { getTasksForDay } from '../family-tasks';
+import type { AgendaEntry } from '../family-types';
 import type { KioskPrincipal } from '../kiosk-auth';
+import { readKioskControl } from '../kiosk-control';
 import { addDays, madridDate } from '../madrid-time';
 import { getShoppingItems, getShoppingLists, isHaConfigured } from '../shopping';
 import { getListOrder } from '../shopping-prefs';
-import { getWeatherForLocation, wmoToEmoji } from '../weather';
-import { groupByDay } from '../family-agenda-merge';
+import { getWeatherForLocation } from '../weather';
+import { loadIndoor } from './indoor';
 import { settle } from './panel';
-import type { HoyData, MemberView, ShoppingView, WeatherView, WeekData } from './render';
+import type { Section } from './sections';
+import type { CalendarView, KioskData, MemberView, ShoppingView, WeatherView } from './view';
+import { toWeatherView } from './weather-logic';
 
 /** El peor caso de la página queda muy por debajo de los 15 s y del corte del túnel. */
 const WEATHER_TIMEOUT_MS = 5_000;
+const HOME_TIMEOUT_MS = 5_000;
 const SHOPPING_TIMEOUT_MS = 8_000;
 
 async function loadWeather(householdId: string): Promise<WeatherView | null> {
@@ -27,16 +35,10 @@ async function loadWeather(householdId: string): Promise<WeatherView | null> {
     .where(eq(households.id, householdId))
     .limit(1);
   if (!row?.address) return null;
-  const w = await getWeatherForLocation(row.address);
+  const weather = await getWeatherForLocation(row.address);
   // La librería devuelve null cuando Open-Meteo no responde: aquí es un panel caído.
-  if (!w) throw new Error('weather unavailable');
-  const today = w.daily[0];
-  return {
-    emoji: wmoToEmoji(w.current.weatherCode, w.current.isDay),
-    temperature: Math.round(w.current.temperature),
-    max: today?.tempMax ?? null,
-    min: today?.tempMin ?? null,
-  };
+  if (!weather) throw new Error('weather unavailable');
+  return toWeatherView(weather);
 }
 
 /** La primera lista de Alexa según el orden guardado: la única que ve y toca el kiosco. */
@@ -59,18 +61,52 @@ async function loadShopping(householdId: string): Promise<ShoppingView | null> {
 
 async function loadMembers(householdId: string): Promise<MemberView[]> {
   const rows = await listFamilyMembers(householdId);
-  return rows.map((m) => ({ id: m.id, name: m.name, color: m.color, emoji: m.emoji }));
+  return rows.map((m) => ({ id: m.id, name: m.name, color: m.color, emoji: m.emoji, kind: m.kind }));
 }
 
-export async function loadHoy(kiosk: KioskPrincipal, now = new Date()): Promise<HoyData> {
+/** El primero de cada equipo seguido (ya vienen por orden de comienzo). */
+function nextPerTeam(matches: AgendaEntry[]): AgendaEntry[] {
+  const first = new Map<string, AgendaEntry>();
+  for (const match of matches) if (!first.has(match.sourceId)) first.set(match.sourceId, match);
+  return [...first.values()];
+}
+
+async function loadCalendar(householdId: string, today: string, week: number, now: Date): Promise<CalendarView> {
+  const monday = addDays(weekStart(today), week * 7);
+  const sunday = addDays(monday, 6);
+  const [entries, matches] = await Promise.all([
+    getAgenda(householdId, monday, sunday, { matches: true }),
+    getUpcomingMatches(householdId, now),
+  ]);
+  return {
+    week,
+    days: groupByDay(entries, { fromDay: monday, toDay: sunday }),
+    nextMatches: nextPerTeam(matches),
+  };
+}
+
+export async function loadKiosk(
+  kiosk: KioskPrincipal,
+  view: { section: Section; saver: boolean; week: number },
+  now = new Date(),
+): Promise<KioskData> {
   const today = madridDate(now);
-  const tomorrow = addDays(today, 1);
   const hh = kiosk.householdId;
   const members = await loadMembers(hh);
 
-  const [weather, agenda, tasks, notes, shopping, matches] = await Promise.all([
+  const [weather, home, calendar, challenges, tasks, notes, shopping, control] = await Promise.all([
     settle(() => loadWeather(hh), WEATHER_TIMEOUT_MS, 'weather'),
-    settle(() => getAgenda(hh, today, tomorrow), null, 'agenda'),
+    settle(() => loadIndoor(hh), HOME_TIMEOUT_MS, 'home'),
+    // Sin tope propio: cada feed espera como mucho 8 s en frío y luego no espera.
+    settle(() => loadCalendar(hh, today, view.week, now), null, 'calendar'),
+    settle(
+      async () => {
+        const monday = weekStart(today);
+        return childBoards(members, await getChallengeWeek(hh, monday), monday);
+      },
+      null,
+      'challenges',
+    ),
     settle(() => getTasksForDay(hh, today, members.map((m) => m.id)), null, 'tasks'),
     settle(
       async () =>
@@ -85,25 +121,29 @@ export async function loadHoy(kiosk: KioskPrincipal, now = new Date()): Promise<
       'notes',
     ),
     settle(() => loadShopping(hh), SHOPPING_TIMEOUT_MS, 'shopping'),
-    // Sin tope propio: cada feed espera como mucho 8 s en frío y luego no espera.
-    settle(() => getUpcomingMatches(hh, now), null, 'matches'),
+    settle(() => readKioskControl(kiosk.deviceId, now), null, 'screen'),
   ]);
 
-  return { now, today, tomorrow, members, weather, agenda, tasks, notes, shopping, matches };
-}
-
-export async function loadWeek(kiosk: KioskPrincipal, now = new Date()): Promise<WeekData> {
-  const today = madridDate(now);
-  const last = addDays(today, 6);
-  const hh = kiosk.householdId;
-  const [members, weather, days] = await Promise.all([
-    loadMembers(hh),
-    settle(() => loadWeather(hh), WEATHER_TIMEOUT_MS, 'weather'),
-    settle(
-      async () => groupByDay(await getAgenda(hh, today, last, { matches: true }), { fromDay: today, toDay: last }),
-      null,
-      'week',
-    ),
-  ]);
-  return { now, today, members, weather, days };
+  return {
+    now,
+    today,
+    section: view.section,
+    saver: view.saver,
+    members,
+    weather,
+    home,
+    calendar,
+    challenges,
+    tasks,
+    notes,
+    shopping,
+    screen: control.ok
+      ? {
+          away: control.value.away,
+          override: control.value.screenOverride,
+          offStart: control.value.offStart,
+          offEnd: control.value.offEnd,
+        }
+      : null,
+  };
 }

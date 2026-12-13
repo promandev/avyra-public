@@ -121,6 +121,7 @@ try {
       { key: 'ada', name: 'Ada', kind: 'adult', color: '#0091FF', emoji: '🦊', birth: null, user: userId },
       { key: 'bruno', name: 'Bruno', kind: 'adult', color: '#30A46C', emoji: '🐻', birth: null, user: null },
       { key: 'cira', name: 'Cira', kind: 'child', color: '#6E56CF', emoji: '🦄', birth: birthdayToday, user: null },
+      { key: 'dani', name: 'Dani', kind: 'child', color: '#E5484D', emoji: '🐼', birth: null, user: null },
     ];
     const ids = {};
     for (const [i, p] of people.entries()) {
@@ -177,6 +178,37 @@ try {
     await addNote('El pan está en el congelador', 'yellow', true);
     await addNote('¡Feliz cumple, Cira! 🎂', 'pink');
     await addNote('Llamar al seguro <antes del viernes>', 'blue');
+
+    // Retos de los niños, con las caritas de los días de esta semana ya pasados.
+    const weekday = (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7;
+    const faces = ['green', 'green', 'orange', 'green', 'red'];
+    const challenges = [
+      ['cira', 'Hacer la cama', '🛏️', [0, 1, 2, 3, 4, 5, 6]],
+      ['cira', 'Leer 15 minutos', '📚', [0, 1, 2, 3, 4, 5, 6]],
+      ['cira', 'Preparar la mochila', '🎒', [0, 1, 2, 3, 6]],
+      ['dani', 'Lavarse los dientes', '🦷', [0, 1, 2, 3, 4, 5, 6]],
+      ['dani', 'Recoger los juguetes', '🧸', [0, 1, 2, 3, 4, 5, 6]],
+    ];
+    for (const [i, [member, title, emoji, weekdays]] of challenges.entries()) {
+      const id = newId();
+      await tx`INSERT INTO family_challenges ${tx({
+        id,
+        household_id: householdId,
+        member_id: ids[member],
+        title,
+        emoji,
+        weekdays,
+        sort_order: i,
+        created_by_user_id: userId,
+      })}`;
+      for (let d = 0; d < weekday; d++) {
+        if (!weekdays.includes(d)) continue;
+        await tx`INSERT INTO family_challenge_marks (challenge_id, day, level, by_user_id)
+                 VALUES (${id}, ${day(d - weekday)}, ${faces[(i + d) % faces.length]}, ${userId})`;
+      }
+    }
+    await tx`INSERT INTO family_rewards (member_id, household_id, goal, prize)
+             VALUES (${ids.cira}, ${householdId}, 12, 'Peli del viernes')`;
 
     const key = process.env.ENCRYPTION_KEY;
     const teams = [

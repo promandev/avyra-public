@@ -12,6 +12,8 @@ import { revalidatePath } from 'next/cache';
 import { env } from '@/lib/env';
 import { getFamilyAccess, getFamilyManageAccess, type FamilyAccess } from '@/lib/family-access';
 import { createFamilyCalendar, deleteFamilyCalendar, updateFamilyCalendar } from '@/lib/family-calendars';
+import { createChallenge, deleteChallenge, setChallengeMark, setReward, updateChallenge } from '@/lib/family-challenges';
+import { isFace, parseChallengeInput, parseRewardInput } from '@/lib/family-challenges-logic';
 import { cancelEventOccurrence, createFamilyEvent, deleteFamilyEvent, updateFamilyEvent } from '@/lib/family-events';
 import { parseEventInput } from '@/lib/family-event-input';
 import { createFamilyMember, deleteFamilyMember, listFamilyMembers, reorderFamilyMembers, updateFamilyMember } from '@/lib/family-members';
@@ -21,7 +23,7 @@ import { parseTaskInput } from '@/lib/family-tasks-logic';
 import { createKioskDevice, renameKioskDevice, revokeKioskDevice } from '@/lib/kiosk-auth';
 import { updateKioskControlSettings } from '@/lib/kiosk-control';
 import type { KioskControlPatch } from '@/lib/kiosk/control-logic';
-import { madridDate } from '@/lib/madrid-time';
+import { isDayString, madridDate } from '@/lib/madrid-time';
 
 export interface ActionState {
   ok?: boolean;
@@ -133,6 +135,50 @@ export async function toggleTask(taskId: string, checked: boolean): Promise<Acti
   return member(async ({ householdId, actor }) =>
     (await setTaskDone(householdId, actor, taskId, madridDate(), checked)) ? done() : { error: 'not_found' },
   );
+}
+
+/* ---------- retos de los niños ---------- */
+
+export async function saveChallenge(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return member(async ({ householdId, actor }) => {
+    const parsed = parseChallengeInput({
+      title: text(form, 'title'),
+      emoji: text(form, 'emoji'),
+      memberId: text(form, 'memberId'),
+      weekdays: form.getAll('weekdays').map(Number),
+    });
+    if (!parsed.ok) return { error: parsed.error };
+    const id = text(form, 'id');
+    const result = id
+      ? await updateChallenge(householdId, id, parsed.value)
+      : await createChallenge(householdId, actor, parsed.value);
+    return result.ok ? done() : { error: result.error };
+  });
+}
+
+export async function removeChallenge(challengeId: string): Promise<ActionState> {
+  return member(async ({ householdId }) =>
+    (await deleteChallenge(householdId, challengeId)) ? done() : { error: 'not_found' },
+  );
+}
+
+/** `level: null` quita la carita. */
+export async function markChallenge(challengeId: string, day: string, level: string | null): Promise<ActionState> {
+  return member(async ({ householdId, actor }) => {
+    if (!isDayString(day) || !(level === null || isFace(level))) return { error: 'invalid' };
+    const result = await setChallengeMark(householdId, actor, challengeId, day, level, madridDate());
+    return result === 'ok' ? done() : { error: result };
+  });
+}
+
+export async function saveReward(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return member(async ({ householdId }) => {
+    const parsed = parseRewardInput({ goal: text(form, 'goal'), prize: text(form, 'prize') });
+    if (!parsed.ok) return { error: parsed.error };
+    return (await setReward(householdId, text(form, 'memberId'), parsed.value))
+      ? done()
+      : { error: 'invalid_member' };
+  });
 }
 
 /* ---------- notas ---------- */

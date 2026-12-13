@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { refreshHouseholdFeeds } from '../family-calendars';
+import { setChallengeMark } from '../family-challenges';
 import { addFamilyNote, deleteFamilyNote } from '../family-notes';
 import { setTaskDone } from '../family-tasks';
 import type { FamilyActor } from '../family-types';
@@ -9,7 +11,7 @@ import { addShoppingItem, assertAlexaList, updateShoppingItem } from '../shoppin
 import type { KioskAction } from './action-input';
 import { getKioskList } from './data';
 
-export type KioskActionResult = { status: 200 } | { status: 400 | 403 | 404 | 502; error: string };
+export type KioskActionResult = { status: 200 } | { status: 400 | 403 | 404 | 409 | 502; error: string };
 
 /** Sólo la primera lista, y además se comprueba que es de Alexa, como en la app. */
 async function checkList(householdId: string, listId: string): Promise<boolean> {
@@ -24,6 +26,15 @@ export async function runKioskAction(kiosk: KioskPrincipal, input: KioskAction):
   const hh = kiosk.householdId;
 
   switch (input.action) {
+    case 'challenge.mark': {
+      const result = await setChallengeMark(hh, actor, input.id, input.day, input.level, madridDate());
+      if (result === 'ok') return { status: 200 };
+      // La página se quedó abierta de ayer: el día que pide ya no es hoy.
+      return result === 'day_not_allowed' ? { status: 409, error: result } : { status: 404, error: result };
+    }
+    case 'calendar.refresh':
+      await refreshHouseholdFeeds(hh);
+      return { status: 200 };
     case 'task.toggle':
       return (await setTaskDone(hh, actor, input.id, madridDate(), input.done))
         ? { status: 200 }

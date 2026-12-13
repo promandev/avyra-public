@@ -42,6 +42,9 @@ export interface DailyForecast {
   precipitationSum: number;
   precipitationProbability: number;
   uvIndex: number;
+  /** Hora local del sitio, p. ej. "2025-06-01T06:47". */
+  sunrise?: string;
+  sunset?: string;
 }
 
 export interface WeatherAlert {
@@ -197,6 +200,8 @@ export async function getWeatherForLocation(
         'precipitation_sum',
         'precipitation_probability_max',
         'uv_index_max',
+        'sunrise',
+        'sunset',
       ].join(','),
       timezone: 'auto',
       forecast_days: '10',
@@ -255,6 +260,8 @@ export async function getWeatherForLocation(
         precipitationProbability:
           (raw.daily.precipitation_probability_max[i] as number) ?? 0,
         uvIndex: Math.round((raw.daily.uv_index_max[i] as number) ?? 0),
+        sunrise: raw.daily.sunrise?.[i] as string | undefined,
+        sunset: raw.daily.sunset?.[i] as string | undefined,
       }),
     );
 
