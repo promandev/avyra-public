@@ -1562,7 +1562,49 @@
       "addKiosk": "Añadir pantalla",
       "noKiosks": "No hay pantallas.",
       "kioskName": "Nombre",
-      "kioskNamePlaceholder": "iPad de la cocina",
+      "control": {
+        "control": "Controlar",
+        "connected": "Conectado",
+        "disconnected": "Sin conexión desde {date}",
+        "neverConnected": "La app del iPad aún no se ha conectado",
+        "battery": "Batería {level} %",
+        "charging": "cargando",
+        "plugged": "enchufado",
+        "unplugged": "sin cargador",
+        "temperature": "{degrees} °C",
+        "chargeControl": {
+          "unavailable": "el iPad no admite controlar la carga",
+          "absent": "sin control de carga"
+        },
+        "screenOn": "Encendida",
+        "screenOff": "Apagada",
+        "away": "Fuera de casa",
+        "awayHint": "La pantalla se queda apagada hasta que lo desactives.",
+        "screen": "Pantalla",
+        "override": {
+          "auto": "Automática",
+          "on": "Encendida",
+          "off": "Apagada"
+        },
+        "overrideHint": "Hasta las {time}; después vuelve a automática.",
+        "dayBrightness": "Brillo de día",
+        "nightBrightness": "Brillo de noche (22:00–07:00)",
+        "offStart": "Se apaga a las",
+        "offEnd": "Se enciende a las",
+        "scheduleHint": "Con las dos horas iguales no se apaga nunca por horario.",
+        "wakeOnTouch": "Encender un minuto al tocarla",
+        "batteryMode": "Batería",
+        "charge": {
+          "auto": "Cuidar",
+          "full": "Carga completa"
+        },
+        "batteryHint": {
+          "auto": "La mantiene a media carga para que dure más.",
+          "full": "Carga hasta el 100 %, para llevarte el iPad."
+        },
+        "reload": "Recargar la pantalla"
+      },
+      "kioskNamePlaceholder": "iPad del salón",
       "language": "Idioma de la pantalla",
       "lastSeen": "Vista por última vez {date}",
       "neverSeen": "Todavía no se ha abierto",

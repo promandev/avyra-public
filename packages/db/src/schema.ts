@@ -912,6 +912,24 @@ export const kioskDevices = pgTable(
   ],
 );
 
+/**
+ * Control remoto de un kiosco nativo: ajustes que manda Avyra y último informe del
+ * iPad. Sin fila = valores por defecto (`lib/kiosk/control-logic.ts`).
+ */
+export const kioskDeviceControl = pgTable(
+  'kiosk_device_control',
+  {
+    deviceId: text('device_id')
+      .primaryKey()
+      .references(() => kioskDevices.id, { onDelete: 'cascade' }),
+    settings: jsonb('settings'),
+    status: jsonb('status'),
+    statusAt: timestamp('status_at', { withTimezone: true }),
+    updatedByUserId: text('updated_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+);
+
 /** Tareas y quehaceres: puntuales, diarios o semanales (weekdays: 0 = lunes … 6 = domingo). */
 export const familyTasks = pgTable(
   'family_tasks',

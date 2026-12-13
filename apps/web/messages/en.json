@@ -1562,7 +1562,49 @@
       "addKiosk": "Add screen",
       "noKiosks": "No screens.",
       "kioskName": "Name",
-      "kioskNamePlaceholder": "Kitchen iPad",
+      "control": {
+        "control": "Control",
+        "connected": "Connected",
+        "disconnected": "Disconnected since {date}",
+        "neverConnected": "The iPad app has not connected yet",
+        "battery": "Battery {level}%",
+        "charging": "charging",
+        "plugged": "plugged in",
+        "unplugged": "unplugged",
+        "temperature": "{degrees} °C",
+        "chargeControl": {
+          "unavailable": "this iPad cannot control charging",
+          "absent": "no charge control"
+        },
+        "screenOn": "On",
+        "screenOff": "Off",
+        "away": "Away from home",
+        "awayHint": "The screen stays off until you turn this off.",
+        "screen": "Screen",
+        "override": {
+          "auto": "Automatic",
+          "on": "On",
+          "off": "Off"
+        },
+        "overrideHint": "Until {time}, then back to automatic.",
+        "dayBrightness": "Day brightness",
+        "nightBrightness": "Night brightness (22:00–07:00)",
+        "offStart": "Turns off at",
+        "offEnd": "Turns on at",
+        "scheduleHint": "With both times equal it never turns off on a schedule.",
+        "wakeOnTouch": "Wake for a minute when touched",
+        "batteryMode": "Battery",
+        "charge": {
+          "auto": "Look after it",
+          "full": "Full charge"
+        },
+        "batteryHint": {
+          "auto": "Keeps it half charged so it lasts longer.",
+          "full": "Charges to 100%, to take the iPad with you."
+        },
+        "reload": "Reload the screen"
+      },
+      "kioskNamePlaceholder": "Living room iPad",
       "language": "Screen language",
       "lastSeen": "Last seen {date}",
       "neverSeen": "Never opened",

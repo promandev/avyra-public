@@ -1,0 +1,29 @@
+/* Cuándo está encendida la pantalla. C puro: se prueba en el PC (tests/). */
+#ifndef AK_SCREEN_POLICY_H
+#define AK_SCREEN_POLICY_H
+
+#define AK_WAKE_SECONDS 60
+
+typedef enum { AK_OVERRIDE_AUTO = 0, AK_OVERRIDE_ON, AK_OVERRIDE_OFF } ak_override;
+
+typedef struct {
+    int away;
+    ak_override override_state;
+    long long override_until; /* segundos Unix; 0 = no caduca */
+    int off_start;            /* minutos desde medianoche */
+    int off_end;
+    int wake_on_touch;
+} ak_screen_settings;
+
+/* Lo que vale sin haber hablado nunca con Avyra: apagada de 00:00 a 08:00. */
+ak_screen_settings ak_screen_defaults(void);
+
+int ak_in_off_hours(int minute, int off_start, int off_end);
+
+/*
+ * Precedencia: forzada > fuera de casa > horario > encendida. Estando apagada,
+ * un toque la enciende AK_WAKE_SECONDS. `last_touch` es 0 si no hubo ninguno.
+ */
+int ak_screen_is_on(const ak_screen_settings *s, long long now, int local_minute, long long last_touch);
+
+#endif

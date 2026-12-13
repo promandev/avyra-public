@@ -19,6 +19,8 @@ import { addFamilyNote, deleteFamilyNote, setNotePinned, updateFamilyNote } from
 import { createFamilyTask, deleteFamilyTask, setTaskDone, updateFamilyTask } from '@/lib/family-tasks';
 import { parseTaskInput } from '@/lib/family-tasks-logic';
 import { createKioskDevice, renameKioskDevice, revokeKioskDevice } from '@/lib/kiosk-auth';
+import { updateKioskControlSettings } from '@/lib/kiosk-control';
+import type { KioskControlPatch } from '@/lib/kiosk/control-logic';
 import { madridDate } from '@/lib/madrid-time';
 
 export interface ActionState {
@@ -256,4 +258,12 @@ export async function revokeKiosk(deviceId: string): Promise<ActionState> {
   return manager(async ({ householdId }) =>
     (await revokeKioskDevice(householdId, deviceId)) ? done() : { error: 'not_found' },
   );
+}
+
+/** Ajustes remotos del iPad. El cambio se valida en el servidor, venga de donde venga. */
+export async function updateKioskControl(deviceId: string, patch: KioskControlPatch): Promise<ActionState> {
+  return manager(async ({ householdId, userId }) => {
+    const result = await updateKioskControlSettings(householdId, userId, deviceId, patch);
+    return result.ok ? done() : { error: result.error };
+  });
 }

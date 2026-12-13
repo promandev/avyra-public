@@ -7,6 +7,7 @@ import QRCode from 'react-qr-code';
 
 import type { FamilyCalendarView } from '@/lib/family-calendars';
 import { MEMBER_COLORS, MEMBER_EMOJIS, type MemberKind } from '@/lib/family-types';
+import type { KioskControlView } from '@/lib/kiosk-control';
 import {
   addKiosk,
   moveMember,
@@ -18,6 +19,7 @@ import {
   saveMember,
 } from '../actions';
 import { formatDay, formatStamp } from './format';
+import { KioskControlPanel } from './kiosk-control';
 import {
   card,
   Chip,
@@ -55,6 +57,8 @@ export interface AdminData {
   calendars: FamilyCalendarView[];
   presets: { id: string; name: string; color: string }[];
   kiosks: KioskItem[];
+  /** Por id, sólo las no revocadas. */
+  controls: Record<string, KioskControlView>;
 }
 
 export function SettingsView({
@@ -79,7 +83,7 @@ export function SettingsView({
             presets={admin.presets}
             members={members}
           />
-          <KiosksBlock kiosks={admin.kiosks} />
+          <KiosksBlock kiosks={admin.kiosks} controls={admin.controls} />
         </>
       ) : (
         <p className="text-sm text-muted-foreground">{t('settings.adminOnly')}</p>
@@ -475,7 +479,7 @@ function KioskCreated({ url, onClose }: { url: string; onClose: () => void }) {
   );
 }
 
-function KiosksBlock({ kiosks }: { kiosks: KioskItem[] }) {
+function KiosksBlock({ kiosks, controls }: { kiosks: KioskItem[]; controls: AdminData['controls'] }) {
   const t = useTranslations('family');
   const locale = useLocale();
   const [editing, setEditing] = useState<{ kiosk?: KioskItem } | null>(null);
@@ -495,7 +499,7 @@ function KiosksBlock({ kiosks }: { kiosks: KioskItem[] }) {
       {kiosks.length === 0 && <p className="text-sm text-muted-foreground">{t('settings.noKiosks')}</p>}
       <ul className="divide-y divide-border">
         {kiosks.map((k) => (
-          <li key={k.id} className={`flex items-center gap-1 py-1 ${k.revokedAt ? 'opacity-60' : ''}`}>
+          <li key={k.id} className={`flex flex-wrap items-center gap-1 py-1 ${k.revokedAt ? 'opacity-60' : ''}`}>
             <span className="min-w-0 flex-1">
               <span className="block break-words text-sm">{k.name}</span>
               <span className="block text-xs text-muted-foreground">
@@ -520,6 +524,7 @@ function KiosksBlock({ kiosks }: { kiosks: KioskItem[] }) {
                 </button>
               </>
             )}
+            {controls[k.id] && <KioskControlPanel id={k.id} view={controls[k.id]!} />}
           </li>
         ))}
       </ul>

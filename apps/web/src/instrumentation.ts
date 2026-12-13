@@ -485,6 +485,17 @@ export async function register() {
           "sent_at" timestamp with time zone NOT NULL DEFAULT now(),
           PRIMARY KEY ("household_id", "key")
         );
+
+        -- Control remoto del kiosco (0023). No es crítica: sin ella sólo falla
+        -- el panel de control de la pantalla.
+        CREATE TABLE IF NOT EXISTS "kiosk_device_control" (
+          "device_id" text PRIMARY KEY NOT NULL REFERENCES "kiosk_devices"("id") ON DELETE CASCADE,
+          "settings" jsonb,
+          "status" jsonb,
+          "status_at" timestamp with time zone,
+          "updated_by_user_id" text REFERENCES "users"("id") ON DELETE SET NULL,
+          "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+        );
       `);
       console.log('[db] Schema fallback applied');
 

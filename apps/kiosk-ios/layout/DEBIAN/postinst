@@ -1,0 +1,4 @@
+#!/bin/sh
+# Para que SpringBoard enseñe el icono sin reiniciar.
+uicache -p /Applications/AvyraKiosk.app 2>/dev/null || uicache || true
+exit 0

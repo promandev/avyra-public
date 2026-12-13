@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Avyra Kiosk</string>
+  <key>CFBundleDisplayName</key><string>Avyra Kiosk</string>
+  <key>CFBundleExecutable</key><string>AvyraKiosk</string>
+  <key>CFBundleIdentifier</key><string>app.avyra.kiosk</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>0.1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
+  <key>MinimumOSVersion</key><string>12.0</string>
+  <key>LSRequiresIPhoneOS</key><true/>
+  <key>UIDeviceFamily</key><array><integer>2</integer></array>
+  <key>UIRequiresFullScreen</key><true/>
+  <key>UIStatusBarHidden</key><true/>
+  <key>UISupportedInterfaceOrientations~ipad</key>
+  <array>
+    <string>UIInterfaceOrientationLandscapeLeft</string>
+    <string>UIInterfaceOrientationLandscapeRight</string>
+    <string>UIInterfaceOrientationPortrait</string>
+  </array>
+  <key>CFBundleIcons~ipad</key>
+  <dict>
+    <key>CFBundlePrimaryIcon</key>
+    <dict>
+      <key>CFBundleIconFiles</key>
+      <array><string>Icon-20</string><string>Icon-29</string><string>Icon-40</string><string>Icon-76</string></array>
+    </dict>
+  </dict>
+  <key>UILaunchImages</key>
+  <array>
+    <dict>
+      <key>UILaunchImageName</key><string>Launch-Landscape</string>
+      <key>UILaunchImageOrientation</key><string>Landscape</string>
+      <key>UILaunchImageSize</key><string>{768, 1024}</string>
+      <key>UILaunchImageMinimumOSVersion</key><string>12.0</string>
+    </dict>
+    <dict>
+      <key>UILaunchImageName</key><string>Launch-Portrait</string>
+      <key>UILaunchImageOrientation</key><string>Portrait</string>
+      <key>UILaunchImageSize</key><string>{768, 1024}</string>
+      <key>UILaunchImageMinimumOSVersion</key><string>12.0</string>
+    </dict>
+  </array>
+</dict>
+</plist>

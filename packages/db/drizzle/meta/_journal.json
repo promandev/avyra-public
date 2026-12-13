@@ -162,6 +162,13 @@
       "when": 1797065494000,
       "tag": "0022_family_hub",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797115789783,
+      "tag": "0023_kiosk_device_control",
+      "breakpoints": true
     }
   ]
 }

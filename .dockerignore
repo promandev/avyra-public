@@ -13,3 +13,6 @@ playwright-report/
 
 # Servidor MCP local (no va a la imagen)
 packages/mcp/
+
+# App nativa del iPad (se compila a mano en WSL)
+apps/kiosk-ios/

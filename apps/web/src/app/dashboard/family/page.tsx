@@ -14,6 +14,7 @@ import { parseRepeat } from '@/lib/family-recurrence';
 import { getTasksForDay, listActiveTasks } from '@/lib/family-tasks';
 import { TEAM_PRESETS } from '@/lib/football';
 import { listKioskDevices } from '@/lib/kiosk-auth';
+import { listKioskControls } from '@/lib/kiosk-control';
 import { addDays, madridDate, madridWallClock } from '@/lib/madrid-time';
 
 import { PageHeader } from '../_components/page-header';
@@ -128,9 +129,10 @@ export default async function FamilyPage({
         listLinkableUsers(householdId),
         canManage
           ? Promise.all([listFamilyCalendars(householdId), listKioskDevices(householdId)]).then(
-              ([calendars, kiosks]) => ({
+              async ([calendars, kiosks]) => ({
                 calendars,
                 kiosks,
+                controls: await listKioskControls(kiosks.filter((k) => !k.revokedAt).map((k) => k.id)),
                 presets: TEAM_PRESETS.map((p) => ({ id: p.id, name: p.name, color: p.color })),
               }),
             )

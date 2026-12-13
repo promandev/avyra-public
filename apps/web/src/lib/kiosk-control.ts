@@ -1,0 +1,124 @@
+import 'server-only';
+
+import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { getDb, kioskDeviceControl, kioskDevices } from '@pradomotica/db';
+import {
+  applyPatch,
+  controlPatchSchema,
+  DEFAULT_CONTROL,
+  effectiveControl,
+  isOnline,
+  shouldPersist,
+  statusSchema,
+  type KioskControl,
+  type KioskStatus,
+} from './kiosk/control-logic';
+
+interface Seen {
+  status: KioskStatus;
+  at: number;
+}
+
+/**
+ * El último informe vive en memoria: el iPad llama cada 10 s y escribir cada vez
+ * gastaría la microSD. Va en `globalThis` porque la ruta del kiosco y las páginas
+ * pueden cargar copias distintas de este módulo en el mismo proceso.
+ */
+const memory = globalThis as typeof globalThis & {
+  __kioskSeen?: Map<string, { latest: Seen; saved?: Seen }>;
+};
+const seen = (memory.__kioskSeen ??= new Map());
+
+/** Los ajustes guardados, completados con los valores por defecto. */
+const toControl = (settings: unknown): KioskControl => ({
+  ...DEFAULT_CONTROL,
+  ...(settings && typeof settings === 'object' ? (settings as Partial<KioskControl>) : {}),
+});
+
+export async function readKioskControl(deviceId: string, now = new Date()): Promise<KioskControl> {
+  const [row] = await getDb()
+    .select({ settings: kioskDeviceControl.settings })
+    .from(kioskDeviceControl)
+    .where(eq(kioskDeviceControl.deviceId, deviceId))
+    .limit(1);
+  return effectiveControl(toControl(row?.settings), now);
+}
+
+export async function reportKioskStatus(deviceId: string, status: KioskStatus): Promise<void> {
+  const now = Date.now();
+  const latest: Seen = { status, at: now };
+  const saved = seen.get(deviceId)?.saved;
+  if (!shouldPersist(saved, status, now)) {
+    seen.set(deviceId, { latest, saved });
+    return;
+  }
+  seen.set(deviceId, { latest, saved: latest });
+  const statusAt = new Date(now);
+  await getDb()
+    .insert(kioskDeviceControl)
+    .values({ deviceId, status, statusAt })
+    .onConflictDoUpdate({ target: kioskDeviceControl.deviceId, set: { status, statusAt } });
+}
+
+export async function updateKioskControlSettings(
+  householdId: string,
+  userId: string,
+  deviceId: string,
+  raw: unknown,
+): Promise<{ ok: true } | { ok: false; error: 'invalid' | 'not_found' }> {
+  const patch = controlPatchSchema.safeParse(raw);
+  if (!patch.success) return { ok: false, error: 'invalid' };
+  // El hogar sale de la sesión: un id de pantalla ajeno no debe poder tocarse.
+  const [device] = await getDb()
+    .select({ id: kioskDevices.id })
+    .from(kioskDevices)
+    .where(
+      and(eq(kioskDevices.id, deviceId), eq(kioskDevices.householdId, householdId), isNull(kioskDevices.revokedAt)),
+    )
+    .limit(1);
+  if (!device) return { ok: false, error: 'not_found' };
+
+  const now = new Date();
+  const settings = applyPatch(await readKioskControl(deviceId, now), patch.data, now);
+  const values = { settings, updatedByUserId: userId, updatedAt: now };
+  await getDb()
+    .insert(kioskDeviceControl)
+    .values({ deviceId, ...values })
+    .onConflictDoUpdate({ target: kioskDeviceControl.deviceId, set: values });
+  return { ok: true };
+}
+
+export interface KioskControlView {
+  control: KioskControl;
+  status: KioskStatus | null;
+  statusAt: Date | null;
+  online: boolean;
+}
+
+export async function listKioskControls(deviceIds: string[]): Promise<Record<string, KioskControlView>> {
+  if (deviceIds.length === 0) return {};
+  const rows = await getDb()
+    .select()
+    .from(kioskDeviceControl)
+    .where(inArray(kioskDeviceControl.deviceId, deviceIds));
+  const now = new Date();
+  return Object.fromEntries(
+    deviceIds.map((id) => {
+      const row = rows.find((r) => r.deviceId === id);
+      const live = seen.get(id)?.latest;
+      // Tras un reinicio del servidor no hay memoria: vale lo último guardado.
+      const stored = statusSchema.safeParse(row?.status);
+      const status = live?.status ?? (stored.success ? stored.data : null);
+      const statusAt = live ? new Date(live.at) : (row?.statusAt ?? null);
+      return [
+        id,
+        {
+          control: effectiveControl(toControl(row?.settings), now),
+          status,
+          statusAt,
+          online: isOnline(live?.at, now.getTime()),
+        },
+      ];
+    }),
+  );
+}

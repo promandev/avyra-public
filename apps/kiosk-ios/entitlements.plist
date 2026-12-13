@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Con contenedor, iOS le da uno nuevo (nombrado por el hash de la firma) a
+	     cada versión y la app pierde la dirección guardada. Sin él, los ajustes
+	     quedan siempre en /var/mobile/Library/Preferences. -->
+	<key>com.apple.private.security.no-container</key>
+	<true/>
+</dict>
+</plist>

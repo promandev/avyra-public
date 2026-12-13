@@ -1,0 +1,9 @@
+Package: app.avyra.kiosk
+Name: Avyra Kiosk
+Version: 0.1.0
+Architecture: iphoneos-arm
+Description: Pantalla familiar de Avyra a pantalla completa en un iPad dedicado.
+Maintainer: Avyra
+Author: Avyra
+Section: Utilities
+Depends: firmware (>= 12.0)
