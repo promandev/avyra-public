@@ -2,6 +2,8 @@
 #import "AKConfig.h"
 
 static long long lastTouch = 0;
+/* Tras apagar, los toques de quien acaba de pulsar «Me voy» no cuentan. */
+static const long long kGuardSeconds = 3;
 
 @implementation AKWindow
 
@@ -28,6 +30,8 @@ static long long lastTouch = 0;
 @interface AKScreen ()
 @property (nonatomic, strong) AKBlankView *blank;
 @property (nonatomic, strong) NSTimer *fade;
+@property (nonatomic) long long darkSince;
+@property (nonatomic) int seenAwaySeq;
 @end
 
 @implementation AKScreen
@@ -41,12 +45,25 @@ static long long lastTouch = 0;
         [host addSubview:_blank];
         __weak typeof(self) weakSelf = self;
         _blank.onTouch = ^{
-            if (![AKConfig screenSettings].wake_on_touch) return;
-            lastTouch = (long long)NSDate.date.timeIntervalSince1970;
-            [weakSelf apply];
+            [weakSelf touched];
         };
     }
     return self;
+}
+
+- (void)touched {
+    long long now = (long long)NSDate.date.timeIntervalSince1970;
+    ak_screen_settings settings = [AKConfig screenSettings];
+    if (ak_touch_ends_away(&settings, now)) {
+        if (now - self.darkSince < kGuardSeconds) return;
+        [AKConfig dismissAwayAt:now];
+        [self apply];
+        if (self.returned) self.returned();
+        return;
+    }
+    if (!settings.wake_on_touch) return;
+    lastTouch = now;
+    [self apply];
 }
 
 - (BOOL)on {
@@ -61,8 +78,14 @@ static long long lastTouch = 0;
     // Terminado el minuto de despertar, los toques vuelven a no contar.
     if (lastTouch > 0 && seconds - lastTouch >= AK_WAKE_SECONDS) lastTouch = 0;
     ak_screen_settings settings = [AKConfig screenSettings];
+    // Un «Me voy» nuevo apaga ya, aunque quedara un vistazo de medio minuto en curso.
+    if (settings.away_by_screen && settings.away_seq != self.seenAwaySeq) {
+        self.seenAwaySeq = settings.away_seq;
+        lastTouch = 0;
+    }
     BOOL on = ak_screen_is_on(&settings, seconds, (int)(time.hour * 60 + time.minute), lastTouch) != 0;
 
+    if (!on && self.blank.hidden) self.darkSince = seconds;
     self.blank.hidden = on;
     if (!on) [self.blank.superview bringSubviewToFront:self.blank];
     [self fadeTo:on ? [AKConfig brightness] : 0];

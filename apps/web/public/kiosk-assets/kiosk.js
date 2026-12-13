@@ -49,6 +49,19 @@
     }
   }
 
+  /** La app 0.2.0 se anuncia: sólo entonces un toque puede deshacer el «Me voy». */
+  function markNative() {
+    body.classList.toggle('can-away', Boolean(bridge()) && window.avyraKioskNative >= 2);
+  }
+
+  /** Lo llama la app cuando un toque enciende la pantalla tras un «Me voy». */
+  window.avyraKioskWake = function () {
+    body.removeAttribute('data-away');
+    lastTouch = Date.now();
+    showSaver();
+    tick();
+  };
+
   /* ---------- reloj, noche y animación ---------- */
   /** La app tapa la web en el horario de apagado y fuera de casa: ahí no se anima nada. */
   function screenIsBlack(minute) {
@@ -317,7 +330,13 @@
     lock.setAttribute('data-sending', '1');
     try {
       await send(form, payload);
-      if (faces) {
+      if (kind === 'screen.away') {
+        // La app pregunta ya a Avyra y apaga; debajo queda el salvapantallas.
+        post({ type: 'sync', version: 1 });
+        body.setAttribute('data-away', '1');
+        showSaver();
+        tick();
+      } else if (faces) {
         // Que la carita termine de saltar antes de repintar.
         await new Promise(function (resolve) { setTimeout(resolve, Math.max(0, POP_MS - (Date.now() - tapped))); });
         await refresh();
@@ -380,6 +399,7 @@
     if (event.key === 'Tab') body.classList.add('kbd');
   });
 
+  markNative();
   tick();
   markOverflow();
   // Con la fuente puesta cambian las alturas.

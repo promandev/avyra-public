@@ -15,7 +15,9 @@ export type KioskAction =
   | { action: 'shopping.toggle'; list: string; uid: string; done: boolean }
   /** `level: null` quita la carita. */
   | { action: 'challenge.mark'; id: string; day: string; level: Face | null }
-  | { action: 'calendar.refresh'; week: number };
+  | { action: 'calendar.refresh'; week: number }
+  /** Apaga esta pantalla hasta que alguien la toque. */
+  | { action: 'screen.away' };
 
 export const SHOPPING_ITEM_MAX = 200;
 
@@ -64,6 +66,8 @@ export function parseKioskAction(form: FormData): KioskAction | null {
     }
     case 'calendar.refresh':
       return { action: 'calendar.refresh', week: parseWeek(text(form, 'w')) };
+    case 'screen.away':
+      return { action: 'screen.away' };
     default:
       return null;
   }

@@ -25,6 +25,10 @@ export interface KioskControl {
   chargeMode: ChargeMode;
   /** Cuando crece, la app recarga la página. */
   reloadSeq: number;
+  /** «Fuera de casa» puesto desde la propia pantalla: el primer toque lo quita. */
+  awayByScreen: boolean;
+  /** Distingue cada «Me voy», para que un aviso de vuelta atrasado no quite el siguiente. */
+  awaySeq: number;
 }
 
 export const DEFAULT_CONTROL: KioskControl = {
@@ -38,6 +42,8 @@ export const DEFAULT_CONTROL: KioskControl = {
   wakeOnTouch: true,
   chargeMode: 'auto',
   reloadSeq: 0,
+  awayByScreen: false,
+  awaySeq: 0,
 };
 
 const minuteOfDay = z.number().int().min(0).max(1439);
@@ -80,6 +86,8 @@ export function applyPatch(current: KioskControl, patch: KioskControlPatch, now:
   const { reload, ...changes } = patch;
   const next: KioskControl = { ...effectiveControl(current, now), ...changes };
   if (reload) next.reloadSeq += 1;
+  // Lo que se decide desde Avyra ya no lo puede deshacer un toque.
+  if (patch.away !== undefined) next.awayByScreen = false;
   // Activar «fuera de casa» anula un forzado anterior: si no, un «encendida» lo dejaría sin efecto.
   if (patch.away && patch.screenOverride === undefined) next.screenOverride = 'auto';
 
@@ -88,6 +96,27 @@ export function applyPatch(current: KioskControl, patch: KioskControlPatch, now:
     next.overrideUntil = nextBoundary(now, next.offStart, next.offEnd);
   }
   return next;
+}
+
+/** «Me voy», pulsado en la pantalla. */
+export function startScreenAway(current: KioskControl, now: Date): KioskControl {
+  return {
+    ...effectiveControl(current, now),
+    away: true,
+    awayByScreen: true,
+    awaySeq: current.awaySeq + 1,
+    screenOverride: 'auto',
+    overrideUntil: 0,
+  };
+}
+
+/**
+ * Alguien tocó la pantalla al volver. `null` si ese «Me voy» ya no es el vigente
+ * (se quitó, hubo otro después o ahora manda lo puesto desde Avyra).
+ */
+export function endScreenAway(current: KioskControl, seq: number): KioskControl | null {
+  if (!current.away || !current.awayByScreen || current.awaySeq !== seq) return null;
+  return { ...current, away: false, awayByScreen: false };
 }
 
 /** Lo que informa el iPad. Cualquier otra clave (p. ej. ajustes) se descarta. */
@@ -101,6 +130,8 @@ export const statusSchema = z.object({
   /** `absent`: sin jailbreak o sin servicio. `unavailable`: el puerto no obedece. */
   chargeControl: z.enum(['ok', 'unavailable', 'absent']),
   appVersion: z.string().max(20),
+  /** El `awaySeq` que un toque dio por terminado. */
+  awayEnded: z.number().int().min(0).optional(),
 });
 
 export type KioskStatus = z.infer<typeof statusSchema>;

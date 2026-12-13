@@ -3,6 +3,10 @@
 static NSString *const kURL = @"kioskURL";
 static NSString *const kSettings = @"settings";
 static NSString *const kNight = @"night";
+static NSString *const kDismissed = @"dismissedAwaySeq";
+/* Cuánto se ve la pantalla al volver aunque sea hora de apagado. */
+static const long long kWelcomeSeconds = 60;
+static long long welcomeUntil = 0;
 
 static NSInteger number(NSDictionary *dictionary, NSString *key, NSInteger fallback) {
     id value = dictionary[key];
@@ -22,6 +26,7 @@ static NSInteger number(NSDictionary *dictionary, NSString *key, NSInteger fallb
 + (void)setKioskURL:(NSURL *)url {
     [self.store setObject:url.absoluteString forKey:kURL];
     [self.store removeObjectForKey:kSettings];
+    [self.store removeObjectForKey:kDismissed];
 }
 
 + (NSURL *)validURLFromString:(NSString *)text {
@@ -56,7 +61,22 @@ static NSInteger number(NSDictionary *dictionary, NSString *key, NSInteger fallb
     s.off_start = (int)number(d, @"offStart", s.off_start);
     s.off_end = (int)number(d, @"offEnd", s.off_end);
     s.wake_on_touch = (int)number(d, @"wakeOnTouch", s.wake_on_touch);
+    s.away_by_screen = (int)number(d, @"awayByScreen", 0);
+    s.away_seq = (int)number(d, @"awaySeq", 0);
+    // Sin ninguno terminado no puede coincidir con ningún contador.
+    s.dismissed_seq = self.dismissedAway ? self.dismissedAway.intValue : -1;
+    s.welcome_until = welcomeUntil;
     return s;
+}
+
++ (void)dismissAwayAt:(long long)now {
+    [self.store setInteger:number(self.settings, @"awaySeq", 0) forKey:kDismissed];
+    welcomeUntil = now + kWelcomeSeconds;
+}
+
++ (NSNumber *)dismissedAway {
+    id value = [self.store objectForKey:kDismissed];
+    return [value isKindOfClass:NSNumber.class] ? value : nil;
 }
 
 + (CGFloat)brightness {

@@ -7,8 +7,10 @@ import {
   controlPatchSchema,
   DEFAULT_CONTROL,
   effectiveControl,
+  endScreenAway,
   isOnline,
   shouldPersist,
+  startScreenAway,
   statusSchema,
   type KioskControl,
   type KioskStatus,
@@ -58,6 +60,24 @@ export async function reportKioskStatus(deviceId: string, status: KioskStatus): 
     .insert(kioskDeviceControl)
     .values({ deviceId, status, statusAt })
     .onConflictDoUpdate({ target: kioskDeviceControl.deviceId, set: { status, statusAt } });
+}
+
+/** Guarda ajustes decididos por la propia pantalla: no hay usuario detrás. */
+async function saveFromScreen(deviceId: string, settings: KioskControl, now: Date): Promise<void> {
+  const values = { settings, updatedByUserId: null, updatedAt: now };
+  await getDb()
+    .insert(kioskDeviceControl)
+    .values({ deviceId, ...values })
+    .onConflictDoUpdate({ target: kioskDeviceControl.deviceId, set: values });
+}
+
+export async function setAwayFromScreen(deviceId: string, now = new Date()): Promise<void> {
+  await saveFromScreen(deviceId, startScreenAway(await readKioskControl(deviceId, now), now), now);
+}
+
+export async function endAwayFromScreen(deviceId: string, seq: number, now = new Date()): Promise<void> {
+  const next = endScreenAway(await readKioskControl(deviceId, now), seq);
+  if (next) await saveFromScreen(deviceId, next, now);
 }
 
 export async function updateKioskControlSettings(

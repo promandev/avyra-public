@@ -150,6 +150,13 @@ const form = (o: Record<string, string>) => {
   return f;
 };
 
+test('«Me voy» está en el menú como formulario y es una acción sin datos', () => {
+  const { root } = render();
+  assert.match(root, /<form class="rail-away"[^>]*data-kiosk="screen\.away" hidden>/);
+  assert.deepEqual(parseKioskAction(form({ action: 'screen.away', id: 'otra-pantalla' })), { action: 'screen.away' });
+  assert.equal(sectionForAction('screen.away'), 'calendar');
+});
+
 test('lista blanca de acciones', () => {
   assert.deepEqual(parseKioskAction(form({ action: 'task.toggle', id: 'a', done: '1' })), { action: 'task.toggle', id: 'a', done: true });
   assert.deepEqual(parseKioskAction(form({ action: 'note.add', body: ' hola ' })), { action: 'note.add', body: 'hola', color: 'yellow' });

@@ -6,6 +6,7 @@ import { addFamilyNote, deleteFamilyNote } from '../family-notes';
 import { setTaskDone } from '../family-tasks';
 import type { FamilyActor } from '../family-types';
 import type { KioskPrincipal } from '../kiosk-auth';
+import { setAwayFromScreen } from '../kiosk-control';
 import { madridDate } from '../madrid-time';
 import { addShoppingItem, assertAlexaList, updateShoppingItem } from '../shopping';
 import type { KioskAction } from './action-input';
@@ -34,6 +35,9 @@ export async function runKioskAction(kiosk: KioskPrincipal, input: KioskAction):
     }
     case 'calendar.refresh':
       await refreshHouseholdFeeds(hh);
+      return { status: 200 };
+    case 'screen.away':
+      await setAwayFromScreen(kiosk.deviceId);
       return { status: 200 };
     case 'task.toggle':
       return (await setTaskDone(hh, actor, input.id, madridDate(), input.done))

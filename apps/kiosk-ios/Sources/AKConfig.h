@@ -15,6 +15,9 @@
 + (ak_screen_settings)screenSettings;
 /* Brillo 0-1 para el modo actual de la página. */
 + (CGFloat)brightness;
+/* Un toque terminó el «Me voy» vigente; `dismissedAway` es el que hay que avisar, o nil. */
++ (void)dismissAwayAt:(long long)now;
++ (NSNumber *)dismissedAway;
 
 + (void)setNight:(BOOL)night;
 

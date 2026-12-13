@@ -96,6 +96,11 @@ body.kbd a:focus, body.kbd button:focus, input[type="text"]:focus { outline: 3px
 }
 .rail-menu { color: #fff; margin-bottom: 8px; }
 .rail-rest { margin-top: 8px; }
+/* «Me voy» sólo dentro de una app que sepa volver a encender la pantalla. */
+/* Oculta también por HTML: una página abierta con la hoja antigua no la enseña. */
+.rail-away { display: none; flex: 0 0 auto; }
+body.can-away .rail-away[hidden] { display: block; }
+.rail-away .rail-item { width: 100%; padding: 0 0 0 24px; border: 0; background: none; color: inherit; text-align: left; }
 .rail-toggle:checked ~ .rail { width: 260px; box-shadow: 12px 0 36px rgba(20, 8, 48, .4); }
 .rail-toggle:checked ~ .rail .rail-label { opacity: 1; }
 .scrim { display: none; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 15; background: rgba(18, 8, 40, .45); }

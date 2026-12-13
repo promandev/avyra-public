@@ -4,6 +4,8 @@ import {
   applyPatch,
   controlPatchSchema,
   DEFAULT_CONTROL,
+  endScreenAway,
+  startScreenAway,
   effectiveControl,
   isOnline,
   nextBoundary,
@@ -95,4 +97,32 @@ test('conectado si informó hace un minuto o menos', () => {
   assert.equal(isOnline(undefined, 0), false);
   assert.equal(isOnline(0, 60_000), true);
   assert.equal(isOnline(0, 60_001), false);
+});
+
+test('«Me voy» desde la pantalla se deshace con un toque; lo puesto desde Avyra no', () => {
+  const now = new Date('2026-12-16T08:00:00Z');
+  const forced = applyPatch(DEFAULT_CONTROL, { screenOverride: 'on' }, now);
+  const gone = startScreenAway(forced, now);
+  assert.equal(gone.away, true);
+  assert.equal(gone.awayByScreen, true);
+  assert.equal(gone.screenOverride, 'auto');
+  assert.equal(gone.awaySeq, 1);
+
+  const back = endScreenAway(gone, 1);
+  assert.equal(back?.away, false);
+  assert.equal(back?.awayByScreen, false);
+  // Un aviso de vuelta atrasado no quita el «Me voy» siguiente.
+  assert.equal(endScreenAway(startScreenAway(back!, now), 1), null);
+
+  const remote = applyPatch(gone, { away: true }, now);
+  assert.equal(remote.awayByScreen, false);
+  assert.equal(endScreenAway(remote, 1), null);
+  assert.equal(endScreenAway(applyPatch(DEFAULT_CONTROL, { away: true }, now), 0), null);
+});
+
+test('el informe puede dar por terminado un «Me voy», y nada más', () => {
+  const report = { v: 1, battery: 50, charging: false, external: true, temperature: null, screen: 'on', chargeControl: 'absent', appVersion: '0.2.0' };
+  assert.equal(statusSchema.parse({ ...report, awayEnded: 3, away: false }).awayEnded, 3);
+  assert.equal('away' in statusSchema.parse({ ...report, away: false }), false);
+  assert.equal(statusSchema.safeParse({ ...report, awayEnded: -1 }).success, false);
 });

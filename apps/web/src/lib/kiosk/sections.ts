@@ -21,6 +21,6 @@ export function parseWeek(value: unknown): number {
 export function sectionForAction(action: KioskAction['action']): Section {
   if (action === 'task.toggle') return 'tasks';
   if (action === 'challenge.mark') return 'challenges';
-  if (action === 'calendar.refresh') return 'calendar';
+  if (action === 'calendar.refresh' || action === 'screen.away') return 'calendar';
   return action.startsWith('note.') ? 'notes' : 'shopping';
 }

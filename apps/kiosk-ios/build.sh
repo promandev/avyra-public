@@ -16,8 +16,10 @@ cd "$work"
 
 cc -Wall -Werror -ISources tests/screen_policy_test.c Sources/screen_policy.c -o /tmp/screen_policy_test
 /tmp/screen_policy_test
+cc -Wall -Werror -IDaemon tests/charge_policy_test.c Daemon/charge_policy.c -o /tmp/charge_policy_test
+/tmp/charge_policy_test
 
-chmod 755 layout/DEBIAN/postinst
+chmod 755 layout/DEBIAN/postinst layout/DEBIAN/prerm
 if [ "${1:-}" = "install" ]; then
   make clean package install
 else

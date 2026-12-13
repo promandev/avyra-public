@@ -7,5 +7,7 @@
 @property (nonatomic, copy) void (^received)(NSDictionary *settings);
 
 - (void)start;
+/* Preguntar ya, sin esperar al siguiente turno. */
+- (void)sync;
 
 @end

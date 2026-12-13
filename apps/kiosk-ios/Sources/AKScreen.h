@@ -14,6 +14,8 @@
 
 - (instancetype)initWithHostView:(UIView *)host;
 /* Vuelve a decidir y lleva el brillo adonde toque. Se puede llamar cuando se quiera. */
+/* Un toque terminó un «Me voy»: hay que avisar a Avyra y a la página. */
+@property (nonatomic, copy) void (^returned)(void);
 - (void)apply;
 
 @end

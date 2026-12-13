@@ -43,6 +43,10 @@ static NSString *const kBrokenText = @"Este enlace del kiosco ya no funciona. Ma
     [content addScriptMessageHandler:handler name:@"avyraKiosk"];
     NSString *viewport = @"var m=document.querySelector('meta[name=viewport]');"
                           "if(m)m.setAttribute('content',m.content+', maximum-scale=1, user-scalable=no');";
+    // La página sólo ofrece «Me voy» a quien sabe volver de él.
+    [content addUserScript:[[WKUserScript alloc] initWithSource:@"window.avyraKioskNative=2;"
+                                                  injectionTime:WKUserScriptInjectionTimeAtDocumentStart
+                                               forMainFrameOnly:YES]];
     [content addUserScript:[[WKUserScript alloc] initWithSource:viewport
                                                   injectionTime:WKUserScriptInjectionTimeAtDocumentEnd
                                                forMainFrameOnly:YES]];
@@ -85,6 +89,10 @@ static NSString *const kBrokenText = @"Este enlace del kiosco ya no funciona. Ma
         [weakSelf.screen apply];
         if (reload) [weakSelf load];
     };
+    self.screen.returned = ^{
+        [weakSelf.sync sync];
+        [weakSelf.web evaluateJavaScript:@"window.avyraKioskWake&&window.avyraKioskWake()" completionHandler:nil];
+    };
 }
 
 - (void)viewDidAppear:(BOOL)animated {
@@ -115,17 +123,38 @@ static NSString *const kBrokenText = @"Este enlace del kiosco ya no funciona. Ma
     UIDevice *device = UIDevice.currentDevice;
     UIDeviceBatteryState state = device.batteryState;
     BOOL charging = state == UIDeviceBatteryStateCharging;
-    return @{
+    NSMutableDictionary *status = [@{
         @"v" : @1,
         @"battery" : @((int)lroundf(MAX(device.batteryLevel, 0) * 100)),
         @"charging" : (charging ? @YES : @NO),
         @"external" : (charging || state == UIDeviceBatteryStateFull ? @YES : @NO),
-        // Sin el servicio de batería no hay temperatura ni control de carga.
         @"temperature" : NSNull.null,
         @"screen" : self.screen.on ? @"on" : @"off",
         @"chargeControl" : @"absent",
         @"appVersion" : NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"] ?: @"",
-    };
+    } mutableCopy];
+    [self addChargeStatusTo:status];
+    // Se repite hasta que Avyra deje de mandar ese «Me voy».
+    ak_screen_settings settings = [AKConfig screenSettings];
+    if (settings.away && settings.away_by_screen && settings.away_seq == settings.dismissed_seq) {
+        status[@"awayEnded"] = @(settings.away_seq);
+    }
+    return status;
+}
+
+/* Lo que deja el servicio de batería: «estado centésimas límite segundos». Si no
+   lo ha escrito hace poco, no está en marcha y no se informa de nada suyo. */
+- (void)addChargeStatusTo:(NSMutableDictionary *)status {
+    NSString *line = [NSString stringWithContentsOfFile:@"/var/mobile/Library/Caches/app.avyra.kiosk.avyrad"
+                                               encoding:NSUTF8StringEncoding
+                                                  error:NULL];
+    NSArray<NSString *> *parts = [[line stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet]
+        componentsSeparatedByString:@" "];
+    if (parts.count != 4 || NSDate.date.timeIntervalSince1970 - parts[3].doubleValue > 60) return;
+    if (![@[ @"ok", @"unavailable" ] containsObject:parts[0]]) return;
+    status[@"chargeControl"] = parts[0];
+    double degrees = parts[1].doubleValue / 100.0;
+    if (degrees > 0 && degrees < 100) status[@"temperature"] = @(degrees);
 }
 
 /* ---------- carga y recuperación ---------- */
@@ -226,6 +255,8 @@ static NSString *const kBrokenText = @"Este enlace del kiosco ya no funciona. Ma
         [self.retry invalidate];
         self.backoff = 5;
         self.banner.hidden = YES;
+    } else if ([body[@"type"] isEqual:@"sync"]) {
+        [self.sync sync];
     } else if ([body[@"type"] isEqual:@"mode"]) {
         BOOL night = [body[@"mode"] isEqual:@"night"];
         if (!night && ![body[@"mode"] isEqual:@"day"]) return;

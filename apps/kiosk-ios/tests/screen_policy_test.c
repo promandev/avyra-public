@@ -49,6 +49,36 @@ int main(void) {
     s.wake_on_touch = 0;
     assert(!ak_screen_is_on(&s, 1001, H(2, 0), 1000));
 
+    /* «Me voy»: un toque lo termina aunque Avyra aún no lo sepa */
+    s = ak_screen_defaults();
+    s.away = 1;
+    s.away_by_screen = 1;
+    s.away_seq = 3;
+    s.wake_on_touch = 0;
+    assert(!ak_screen_is_on(&s, 1000, H(12, 0), 0));
+    assert(ak_touch_ends_away(&s, 1000));
+    s.dismissed_seq = 3;
+    assert(!ak_touch_ends_away(&s, 1000));
+    assert(ak_screen_is_on(&s, 1000, H(12, 0), 0));
+    /* de madrugada se ve un minuto y luego manda el horario */
+    s.welcome_until = 1060;
+    assert(ak_screen_is_on(&s, 1059, H(2, 0), 0));
+    assert(!ak_screen_is_on(&s, 1060, H(2, 0), 0));
+    /* el siguiente «Me voy» vuelve a apagar, también dentro de ese minuto */
+    s.away_seq = 4;
+    assert(!ak_screen_is_on(&s, 1030, H(12, 0), 0));
+    assert(!ak_screen_is_on(&s, 2000, H(12, 0), 0));
+
+    /* fuera de casa puesto desde Avyra: un toque no lo termina */
+    s = ak_screen_defaults();
+    s.away = 1;
+    assert(!ak_touch_ends_away(&s, 1000));
+    /* apagada a mano: tampoco */
+    s.away_by_screen = 1;
+    s.away_seq = 1;
+    s.override_state = AK_OVERRIDE_OFF;
+    assert(!ak_touch_ends_away(&s, 1000));
+
     puts("screen_policy: ok");
     return 0;
 }

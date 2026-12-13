@@ -1,0 +1,5 @@
+#!/bin/sh
+# Antes de quitar el paquete, el iPad vuelve a cargar como siempre.
+launchctl unload /Library/LaunchDaemons/app.avyra.kiosk.avyrad.plist 2>/dev/null || true
+[ -x /usr/bin/avyrad ] && /usr/bin/avyrad restore || true
+exit 0
