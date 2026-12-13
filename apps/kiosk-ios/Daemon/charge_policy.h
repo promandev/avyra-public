@@ -17,14 +17,16 @@
 /* Centésimas de grado a partir de las que no se añade carga. */
 #define AK_CHARGE_HOT 3500
 #define AK_CHARGE_START_MA 500
-#define AK_CHARGE_STEP_MA 100
+/* Parte de la diferencia que se corrige cada vez, en tanto por ciento. En el
+   iPad mini 2 cada mA del puerto son algo más de 1 mA de batería. */
+#define AK_CHARGE_GAIN 60
 #define AK_CHARGE_MAX_MA 2100
 /* Corriente de batería que se considera «ni carga ni descarga». */
 #define AK_CHARGE_DEADBAND_MA 60
 
 typedef struct {
     int read_ok;
-    int external;    /* hay cargador */
+    int external;    /* hay cargador en el puerto, limitado o no */
     int full_mode;   /* «carga completa» elegida en Avyra */
     int percent;
     int amperage_ma; /* positiva si la batería carga */

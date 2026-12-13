@@ -3,7 +3,8 @@
  * del puerto Lightning según `charge_policy` y deja su estado para la app.
  *
  *   avyrad status        lee la batería y el límite, sin tocar nada
- *   avyrad limit <mA>    pone un límite (para las pruebas; 0 = tirar de batería)
+ *   avyrad limit <mA>    pone un límite (para las pruebas; 0 = tirar de batería;
+ *                        con `run` en marcha, lo vuelve a cambiar)
  *   avyrad restore       devuelve la carga normal
  *   avyrad run           el bucle que la regula
  *
@@ -47,7 +48,9 @@ extern kern_return_t IOAllowPowerChange(io_connect_t port, intptr_t notification
 
 #define AK_PREFS "/var/mobile/Library/Preferences/app.avyra.kiosk.plist"
 #define AK_STATUS "/var/mobile/Library/Caches/app.avyra.kiosk.avyrad"
-#define AK_PERIOD_SECONDS 10
+/* El medidor de batería tarda hasta 30 s en reflejar un cambio: decidir antes
+   sería corregir dos veces lo mismo. La app da por parado el servicio a los 90 s. */
+#define AK_PERIOD_SECONDS 40
 
 /* libIOAccessoryManager: la lectura va al servicio y las órdenes, a una conexión. */
 static kern_return_t (*get_limit)(io_service_t, uint32_t *);
@@ -107,20 +110,30 @@ static int read_number(io_service_t source, CFStringRef key, long long *out) {
     return ok;
 }
 
+/* Si hay cable con corriente. La batería (`ExternalConnected`) deja de verlo con un
+   límite bajo; el puerto no: 0 = nada, 1 = cargador, también con el límite a 0. */
+static int plugged(void) {
+    io_service_t service = IOServiceGetMatchingService(kIOMasterPortDefault, IOServiceMatching("IOAccessoryManager"));
+    long long type = 0;
+    if (!service) return 0;
+    if (!read_number(service, CFSTR("IOAccessoryUSBConnectType"), &type)) type = 0;
+    IOObjectRelease(service);
+    return type != 0;
+}
+
 static ak_battery read_battery(void) {
     ak_battery b = {0, 0, 0, 0, 0, 0};
     io_service_t source = IOServiceGetMatchingService(kIOMasterPortDefault, IOServiceMatching("IOPMPowerSource"));
-    long long current = 0, max = 0, amperage = 0, temperature = 0, external = 0;
+    long long current = 0, max = 0, amperage = 0, temperature = 0;
     if (!source) return b;
     if (read_number(source, CFSTR("CurrentCapacity"), &current) && read_number(source, CFSTR("MaxCapacity"), &max) &&
         max > 0 && read_number(source, CFSTR("InstantAmperage"), &amperage) &&
-        read_number(source, CFSTR("Temperature"), &temperature) &&
-        read_number(source, CFSTR("ExternalConnected"), &external)) {
+        read_number(source, CFSTR("Temperature"), &temperature)) {
         b.read_ok = 1;
         b.percent = (int)(current * 100 / max);
         b.amperage_ma = (int)amperage;
         b.temp_centi = (int)temperature;
-        b.external = (int)external;
+        b.external = plugged();
     }
     IOObjectRelease(source);
     return b;
@@ -152,11 +165,11 @@ static int full_mode(void) {
     return full;
 }
 
-/* «ok|unavailable <centésimas de grado> <límite> <segundos Unix>» para la app. */
-static void write_status(const char *state, int temp_centi) {
+/* «ok|unavailable <centésimas de grado> <enchufado> <segundos Unix>» para la app. */
+static void write_status(const char *state, int temp_centi, int external) {
     FILE *file = fopen(AK_STATUS ".tmp", "w");
     if (!file) return;
-    fprintf(file, "%s %d %d %lld\n", state, temp_centi, limit_ma, (long long)time(NULL));
+    fprintf(file, "%s %d %d %lld\n", state, temp_centi, external, (long long)time(NULL));
     fclose(file);
     chmod(AK_STATUS ".tmp", 0644);
     rename(AK_STATUS ".tmp", AK_STATUS);
@@ -187,7 +200,7 @@ static void tick(void) {
             fflush(stdout);
         }
     }
-    write_status(ok && b.read_ok ? "ok" : "unavailable", b.temp_centi);
+    write_status(ok && b.read_ok ? "ok" : "unavailable", b.temp_centi, b.external);
 }
 
 /* Dormido no se puede vigilar la batería: antes de dormir, carga normal. */
@@ -239,7 +252,7 @@ int main(int argc, char **argv) {
     const char *command = argc > 1 ? argv[1] : "";
     if (!load_accessory()) {
         fprintf(stderr, "avyrad: libIOAccessoryManager not available\n");
-        write_status("unavailable", 0);
+        write_status("unavailable", 0, 0);
         return 1;
     }
     if (strcmp(command, "status") == 0) {

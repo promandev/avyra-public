@@ -13,8 +13,8 @@ AvyraKiosk_CODESIGN_FLAGS = -Sentitlements.plist
 
 include $(THEOS_MAKE_PATH)/application.mk
 
-# Cuidado de la batería. Se instala como orden (/usr/bin/avyrad) para medir en el
-# iPad; no arranca solo mientras no se copie Daemon/app.avyra.kiosk.avyrad.plist.
+# Cuidado de la batería: /usr/bin/avyrad, arrancado por launchd
+# (layout/Library/LaunchDaemons).
 TOOL_NAME = avyrad
 avyrad_FILES = $(wildcard Daemon/*.c)
 avyrad_FRAMEWORKS = IOKit CoreFoundation

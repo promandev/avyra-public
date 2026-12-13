@@ -142,7 +142,7 @@ static NSString *const kBrokenText = @"Este enlace del kiosco ya no funciona. Ma
     return status;
 }
 
-/* Lo que deja el servicio de batería: «estado centésimas límite segundos». Si no
+/* Lo que deja el servicio de batería: «estado centésimas enchufado segundos». Si no
    lo ha escrito hace poco, no está en marcha y no se informa de nada suyo. */
 - (void)addChargeStatusTo:(NSMutableDictionary *)status {
     NSString *line = [NSString stringWithContentsOfFile:@"/var/mobile/Library/Caches/app.avyra.kiosk.avyrad"
@@ -150,9 +150,11 @@ static NSString *const kBrokenText = @"Este enlace del kiosco ya no funciona. Ma
                                                   error:NULL];
     NSArray<NSString *> *parts = [[line stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet]
         componentsSeparatedByString:@" "];
-    if (parts.count != 4 || NSDate.date.timeIntervalSince1970 - parts[3].doubleValue > 60) return;
+    if (parts.count != 4 || NSDate.date.timeIntervalSince1970 - parts[3].doubleValue > 90) return;
     if (![@[ @"ok", @"unavailable" ] containsObject:parts[0]]) return;
     status[@"chargeControl"] = parts[0];
+    // Con la corriente cortada iOS se cree desenchufado; el puerto sabe que no.
+    if (parts[2].intValue == 1) status[@"external"] = @YES;
     double degrees = parts[1].doubleValue / 100.0;
     if (degrees > 0 && degrees < 100) status[@"temperature"] = @(degrees);
 }
