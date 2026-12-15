@@ -8,6 +8,9 @@
  *   avyrad restore       devuelve la carga normal
  *   avyrad run           el bucle que la regula
  *
+ * El mismo bucle pone en SpringBoard la biblioteca que calla el aviso del cable
+ * (`Quiet/quiet.m`).
+ *
  * Ante cualquier fallo, y antes de salir o dormirse, se devuelve la carga normal.
  * Desenchufar o reiniciar el iPad también la devuelve.
  */
@@ -16,14 +19,21 @@
 #include <dlfcn.h>
 #include <mach/mach.h>
 #include <signal.h>
+#include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/sysctl.h>
 #include <time.h>
 #include <unistd.h>
 
 #include "charge_policy.h"
+#include "quiet_policy.h"
+
+#define AK_QUIET_LIBRARY "/usr/lib/libAvyraQuiet.dylib"
+#define AK_INJECTOR "/chimera/inject_criticald"
+extern char **environ;
 
 /* El SDK de iOS no trae las cabeceras de IOKit: sólo lo que se usa. */
 typedef mach_port_t io_object_t;
@@ -42,6 +52,9 @@ extern io_connect_t IORegisterForSystemPower(void *refcon, IONotificationPortRef
                                              io_object_t *notifier);
 extern void IONotificationPortSetDispatchQueue(IONotificationPortRef port, dispatch_queue_t queue);
 extern kern_return_t IOAllowPowerChange(io_connect_t port, intptr_t notification);
+extern kern_return_t IOPMAssertionCreateWithName(CFStringRef type, uint32_t level, CFStringRef name, uint32_t *assertion);
+extern kern_return_t IOPMAssertionRelease(uint32_t assertion);
+#define AK_ASSERTION_ON 255
 #define AK_MSG_CAN_SLEEP 0xe0000270
 #define AK_MSG_WILL_SLEEP 0xe0000280
 #define AK_MSG_HAS_WOKEN 0xe0000300
@@ -175,15 +188,67 @@ static void write_status(const char *state, int temp_centi, int external) {
     rename(AK_STATUS ".tmp", AK_STATUS);
 }
 
+static int springboard_pid(void) {
+    int name[] = {CTL_KERN, KERN_PROC, KERN_PROC_ALL};
+    size_t size = 0;
+    int pid = 0;
+    if (sysctl(name, 3, NULL, &size, NULL, 0) != 0) return 0;
+    struct kinfo_proc *list = malloc(size);
+    if (!list) return 0;
+    if (sysctl(name, 3, list, &size, NULL, 0) == 0) {
+        for (size_t i = 0; i < size / sizeof *list; i++) {
+            if (strcmp(list[i].kp_proc.p_comm, "SpringBoard") == 0) pid = list[i].kp_proc.p_pid;
+        }
+    }
+    free(list);
+    return pid;
+}
+
+/* SpringBoard pierde la biblioteca al reiniciarse: se vuelve a poner. */
+static void quiet_cable_warning(void) {
+    static ak_quiet state;
+    int pid = springboard_pid();
+    if (access(AK_INJECTOR, X_OK) != 0 || access(AK_QUIET_LIBRARY, R_OK) != 0) return;
+    if (!ak_quiet_due(&state, pid, time(NULL))) return;
+
+    char number[16];
+    snprintf(number, sizeof number, "%d", pid);
+    char *arguments[] = {AK_INJECTOR, number, AK_QUIET_LIBRARY, NULL};
+    pid_t child = 0;
+    int failed = posix_spawn(&child, AK_INJECTOR, NULL, NULL, arguments, environ);
+    printf("quiet: springboard=%d %s\n", pid, failed ? "(failed)" : "");
+    fflush(stdout);
+}
+
 static void release_port(void) {
     apply(AK_CHARGE_RESTORE);
     limit_ma = AK_CHARGE_RESTORE;
 }
 
+/* Con la pantalla apagada o el iPad bloqueado, iOS lo suspende a los pocos
+   segundos; la aserción lo mantiene despierto sin encender la pantalla. */
+static void keep_awake(int wanted) {
+    static uint32_t assertion = 0;
+    if (wanted && !assertion) {
+        if (IOPMAssertionCreateWithName(CFSTR("PreventUserIdleSystemSleep"), AK_ASSERTION_ON,
+                                        CFSTR("app.avyra.kiosk.avyrad"), &assertion) != KERN_SUCCESS)
+            assertion = 0;
+        printf("awake: %s\n", assertion ? "held" : "(refused)");
+        fflush(stdout);
+    } else if (!wanted && assertion) {
+        IOPMAssertionRelease(assertion);
+        assertion = 0;
+        printf("awake: released\n");
+        fflush(stdout);
+    }
+}
+
 static void tick(void) {
     if (asleep) return;
+    quiet_cable_warning();
     ak_battery b = read_battery();
     b.full_mode = full_mode();
+    keep_awake(ak_charge_keep_awake(&b));
     int next = ak_charge_next(&b, limit_ma);
     int ok = 1;
 
@@ -212,6 +277,9 @@ static void power_changed(void *refcon, io_service_t service, natural_t message,
         release_port();
     } else if (message == AK_MSG_HAS_WOKEN) {
         asleep = 0;
+        /* El reloj del temporizador no corre dormido: sin esto el puerto seguiría
+           suelto hasta acumular 40 s despierto. */
+        tick();
     }
     if (message == AK_MSG_WILL_SLEEP || message == AK_MSG_CAN_SLEEP) IOAllowPowerChange(power_port, (intptr_t)argument);
 }
@@ -224,6 +292,7 @@ static void on_signal(int number, dispatch_block_t block) {
 }
 
 static int run(void) {
+    signal(SIGCHLD, SIG_IGN); /* el inyector no se espera: que no deje zombis */
     /* Puede venir de un arranque anterior que dejó el puerto limitado. */
     release_port();
 

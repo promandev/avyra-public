@@ -67,6 +67,18 @@ int main(void) {
     }
     assert(limit >= 780 && limit <= 885);
 
+    /* despierto mientras haya cargador que regular */
+    b = at(90, 0);
+    assert(ak_charge_keep_awake(&b));
+    b.external = 0;
+    assert(!ak_charge_keep_awake(&b));
+    b = at(90, 0);
+    b.full_mode = 1;
+    assert(!ak_charge_keep_awake(&b));
+    b = at(90, 0);
+    b.read_ok = 0;
+    assert(!ak_charge_keep_awake(&b));
+
     puts("charge_policy: ok");
     return 0;
 }

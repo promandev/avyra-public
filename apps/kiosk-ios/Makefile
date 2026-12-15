@@ -22,3 +22,12 @@ avyrad_CFLAGS = -IDaemon
 avyrad_CODESIGN_FLAGS = -SDaemon/entitlements.plist
 
 include $(THEOS_MAKE_PATH)/tool.mk
+
+# El aviso del cable sin certificar: /usr/lib/libAvyraQuiet.dylib, que `avyrad`
+# carga en SpringBoard.
+LIBRARY_NAME = libAvyraQuiet
+libAvyraQuiet_FILES = Quiet/quiet.m
+libAvyraQuiet_FRAMEWORKS = Foundation
+libAvyraQuiet_CFLAGS = -fobjc-arc
+
+include $(THEOS_MAKE_PATH)/library.mk

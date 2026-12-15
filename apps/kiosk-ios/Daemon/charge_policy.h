@@ -36,4 +36,8 @@ typedef struct {
 /* El límite que toca ahora, partiendo del puesto (`AK_CHARGE_RESTORE` si ninguno). */
 int ak_charge_next(const ak_battery *b, int limit_ma);
 
+/* Si hay que impedir que el iPad se suspenda: dormido no se regula y carga hasta
+   el 100 %. */
+int ak_charge_keep_awake(const ak_battery *b);
+
 #endif

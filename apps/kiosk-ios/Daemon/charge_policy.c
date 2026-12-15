@@ -2,6 +2,10 @@
 
 #include "charge_policy.h"
 
+int ak_charge_keep_awake(const ak_battery *b) {
+    return b->read_ok && b->external && !b->full_mode;
+}
+
 int ak_charge_next(const ak_battery *b, int limit_ma) {
     int target = 0;
     int next;
