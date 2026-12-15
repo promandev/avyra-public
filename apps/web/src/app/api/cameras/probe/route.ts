@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
+import { cameraFetch } from '@/lib/camera-fetch';
+import { isAllowedCameraIp } from '@/lib/camera-url-guard';
+import { requireRole } from '@/lib/household';
 
 // Todos los paths conocidos de cámaras IP (yi-hack, stock Yi, Xiaomi, genéricos)
 const PROBE_PATHS = [
@@ -26,24 +29,20 @@ const PROBE_TIMEOUT_MS = 3000;
 
 export async function GET(req: NextRequest) {
   const session = await auth();
-  if (!session) return new NextResponse('Unauthorized', { status: 401 });
-
-  const ip = req.nextUrl.searchParams.get('ip');
-  if (!ip || !/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(ip)) {
-    return NextResponse.json({ error: 'IP inválida' }, { status: 400 });
+  if (!session?.user?.id) return new NextResponse('Unauthorized', { status: 401 });
+  // Sondear direcciones es cosa de quien puede añadir cámaras.
+  if (!(await requireRole(session.user.id))) {
+    return new NextResponse('Forbidden', { status: 403 });
   }
 
-  // Validar que sea una IP privada
-  const parts = ip.split('.').map(Number);
-  const a = parts[0] ?? 0;
-  const b = parts[1] ?? 0;
-  const isPrivate =
-    a === 10 ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168);
-
-  if (!isPrivate) {
-    return NextResponse.json({ error: 'Solo se permiten IPs privadas' }, { status: 400 });
+  // Misma lista de permitidas que las URLs de cámara: IPv4 de la red de casa
+  // (10.x o 192.168.x), nunca la red de Docker ni el propio servidor.
+  const ip = req.nextUrl.searchParams.get('ip');
+  if (!ip || !isAllowedCameraIp(ip)) {
+    return NextResponse.json(
+      { error: 'Solo se permiten IPs de la red de casa (10.x.x.x o 192.168.x.x)' },
+      { status: 400 },
+    );
   }
 
   const results: {
@@ -60,7 +59,7 @@ export async function GET(req: NextRequest) {
     PROBE_PATHS.map(async ({ path, label }) => {
       const url = `http://${ip}${path}`;
       try {
-        const res = await fetch(url, {
+        const res = await cameraFetch(url, {
           signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
           headers: { Accept: '*/*' },
         });

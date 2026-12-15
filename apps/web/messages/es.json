@@ -402,7 +402,12 @@
     "tabletActivating": "Activando…",
     "tabletPairCopy": "Copiar datos de emparejamiento",
     "events": "Eventos",
-    "noEventsForFilter": "No hay eventos de este tipo este día"
+    "noEventsForFilter": "No hay eventos de este tipo este día",
+    "urlNotAllowed": "Esa dirección no está permitida. Usa la IP de la cámara en la red de casa (192.168.x.x o 10.x.x.x), sin nombres de host.",
+    "reenterPassword": "Has cambiado la dirección o el puerto de la cámara: escribe de nuevo su contraseña.",
+    "streamIdTaken": "Ese ID de stream ya lo usa otra cámara. Elige otro.",
+    "streamIdInvalid": "El ID de stream solo puede llevar letras, números, «_» y «-» (máximo 64).",
+    "passwordKeptHint": "La contraseña está oculta. Si no la tocas, se mantiene la que ya tenía."
   },
   "lights": {
     "title": "Luces",
@@ -1599,6 +1604,7 @@
       "birthDate": "Nacimiento (opcional)",
       "linkedUser": "Su cuenta (opcional)",
       "noUser": "Sin cuenta",
+      "order": "Orden en las listas",
       "moveUp": "Subir",
       "moveDown": "Bajar",
       "confirmDeleteMember": "¿Eliminar a {name}? Sus eventos y tareas se conservan.",

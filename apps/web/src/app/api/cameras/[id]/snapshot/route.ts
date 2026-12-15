@@ -104,14 +104,17 @@ export async function GET(
     });
     if (!res.ok) {
       // cameraProxyStream: 504 = la cámara no respondió a tiempo, 502 = no se
-      // pudo conectar (apagada, fuera de la wifi o con otra IP).
+      // pudo conectar (apagada, fuera de la wifi o con otra IP), 403 = la URL
+      // no pasa la lista de permitidas y no se llegó a conectar.
       logFail(
         502,
         res.status === 504
           ? 'La cámara no respondió a tiempo a la foto'
           : res.status === 502
             ? 'No se pudo conectar con la cámara (¿apagada o con otra IP?)'
-            : `La cámara respondió HTTP ${res.status} a la foto`,
+            : res.status === 403
+              ? 'URL no permitida'
+              : `La cámara respondió HTTP ${res.status} a la foto`,
       );
       return new NextResponse('Camera unavailable', { status: 502 });
     }

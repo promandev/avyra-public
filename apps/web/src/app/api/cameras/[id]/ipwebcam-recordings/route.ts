@@ -12,6 +12,7 @@ import { eq } from 'drizzle-orm';
 
 import { auth } from '@/lib/auth';
 import { verifyCameraAccess } from '@/lib/camera-access';
+import { cameraFetch } from '@/lib/camera-fetch';
 import { decrypt } from '@/lib/crypto';
 import { getDb, cameras, devices } from '@pradomotica/db';
 
@@ -105,11 +106,11 @@ export async function GET(
       // solo se puede hacer desde la propia APK: aquí es de solo lectura.
       // El fetch de favoritos es tolerante a fallos.
       const [recsRes, favRes] = await Promise.all([
-        fetch(`${baseUrl}/api/recordings`, {
+        cameraFetch(`${baseUrl}/api/recordings`, {
           headers: { Authorization: authHeader },
           signal: AbortSignal.timeout(5000),
         }),
-        fetch(`${baseUrl}/api/recordings/favorites`, {
+        cameraFetch(`${baseUrl}/api/recordings/favorites`, {
           headers: { Authorization: authHeader },
           signal: AbortSignal.timeout(5000),
         }).catch(() => null),
@@ -156,7 +157,7 @@ export async function GET(
   try {
     const ctrl = new AbortController();
     const timeout = setTimeout(() => ctrl.abort(), 5000);
-    const res = await fetch(`${baseUrl}/list_videos`, {
+    const res = await cameraFetch(`${baseUrl}/list_videos`, {
       headers: { Authorization: authHeader },
       signal: ctrl.signal,
     });

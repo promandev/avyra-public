@@ -47,10 +47,14 @@ const config: NextConfig = {
     // alterar en nada la salida de producción: en producción Next resuelve
     // estos paquetes con su propio cargador de externos (`serverExternalPackages`),
     // y de eso dependen las migraciones al arrancar el contenedor.
+    // web-push (avisos push) arrastra https-proxy-agent → agent-base, que hace
+    // require('http'/'https'). Mismo problema que arriba: el import() dinámico de
+    // device-alerts/push llega hasta instrumentation.ts y Edge no tiene `http`.
     if (dev && nextRuntime === 'edge') {
       webpackConfig.plugins.push(
         new webpack.IgnorePlugin({
-          resourceRegExp: /^(postgres|drizzle-orm\/postgres-js(\/migrator)?|node:(fs|path|crypto))$/,
+          resourceRegExp:
+            /^(postgres|drizzle-orm\/postgres-js(\/migrator)?|web-push|node:[a-z_/]+|http|https|net|tls|dns|zlib|stream|util|url|os|child_process)$/,
         }),
       );
     }

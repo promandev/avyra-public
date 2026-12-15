@@ -1,6 +1,9 @@
 import { networkInterfaces } from 'node:os';
 import { NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
+import { cameraFetch } from '@/lib/camera-fetch';
+import { isAllowedCameraIp } from '@/lib/camera-url-guard';
+import { requireRole } from '@/lib/household';
 
 // Paths conocidos de cámaras IP con firmware yi-hack y alternativas
 const SNAPSHOT_PATHS = [
@@ -15,19 +18,6 @@ const SNAPSHOT_PATHS = [
 const SCAN_TIMEOUT_MS = 2000;
 const BATCH_SIZE = 25;
 
-// Solo escanear rangos privados (no salir a internet ni al propio servidor)
-function isPrivateSubnet(subnet: string): boolean {
-  const parts = subnet.split('.').map(Number);
-  const a = parts[0] ?? 0;
-  const b = parts[1] ?? 0;
-  if (a === 127) return false; // Block localhost/loopback scanning
-  return (
-    a === 10 ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168)
-  );
-}
-
 function getLocalSubnets(): string[] {
   const nets = networkInterfaces();
   const subnets: string[] = [];
@@ -35,9 +25,12 @@ function getLocalSubnets(): string[] {
     if (!ifaces) continue;
     for (const iface of ifaces) {
       if (iface.family !== 'IPv4' || iface.internal) continue;
+      // Solo subredes que la lista de permitidas de cámaras admite. Dentro del
+      // contenedor las interfaces propias son redes de Docker: no se escanea nada.
+      if (!isAllowedCameraIp(iface.address)) continue;
       const parts = iface.address.split('.');
       const subnet = parts.slice(0, 3).join('.');
-      if (isPrivateSubnet(subnet) && !subnets.includes(subnet)) {
+      if (!subnets.includes(subnet)) {
         subnets.push(subnet);
       }
     }
@@ -59,7 +52,7 @@ async function probeYiHack(ip: string): Promise<{
     for (const path of SNAPSHOT_PATHS) {
       const url = `http://${ip}${path}`;
       try {
-        const res = await fetch(url, {
+        const res = await cameraFetch(url, {
           signal: controller.signal,
           headers: { Accept: 'image/*' },
         });
@@ -71,7 +64,7 @@ async function probeYiHack(ip: string): Promise<{
             let model: string | null = null;
 
             try {
-              const infoRes = await fetch(
+              const infoRes = await cameraFetch(
                 `http://${ip}/cgi-bin/get_configs.sh?configs=hostname,model`,
                 { signal: AbortSignal.timeout(800) },
               );
@@ -101,8 +94,12 @@ async function probeYiHack(ip: string): Promise<{
 
 export async function GET() {
   const session = await auth();
-  if (!session) {
+  if (!session?.user?.id) {
     return new NextResponse('Unauthorized', { status: 401 });
+  }
+  // Escanear la red es cosa de quien puede añadir cámaras.
+  if (!(await requireRole(session.user.id))) {
+    return new NextResponse('Forbidden', { status: 403 });
   }
 
   const subnets = getLocalSubnets();

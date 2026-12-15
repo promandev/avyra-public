@@ -1,6 +1,7 @@
-import { eq, and } from 'drizzle-orm';
+import { eq, and, inArray } from 'drizzle-orm';
 
 import { getDb, cameras, devices, householdMembers, users } from '@pradomotica/db';
+import type { HouseholdRole } from '@pradomotica/db';
 import { SUPER_ADMIN_EMAIL } from './super-admin';
 
 /** Only this account may see or stream tablet-camera devices. Same identity as the platform super admin. */
@@ -23,6 +24,24 @@ export const TABLET_CAMERA_MODEL = 'Tablet';
  * this makes that restriction hold at the API level too.
  */
 export async function verifyCameraAccess(deviceId: string, userId: string): Promise<boolean> {
+  return checkCameraMembership(deviceId, userId);
+}
+
+/**
+ * Como `verifyCameraAccess`, pero además exige ser owner o admin del hogar de
+ * la cámara (no del hogar activo: la ruta recibe un id que puede ser de otro
+ * hogar del usuario). Para todo lo que cambia la cámara: editar, borrar,
+ * cambiar su URL, vaciar su SD.
+ */
+export async function verifyCameraManage(deviceId: string, userId: string): Promise<boolean> {
+  return checkCameraMembership(deviceId, userId, ['owner', 'admin']);
+}
+
+async function checkCameraMembership(
+  deviceId: string,
+  userId: string,
+  roles?: HouseholdRole[],
+): Promise<boolean> {
   const db = getDb();
   const [device] = await db
     .select({ householdId: devices.householdId, model: cameras.model })
@@ -39,6 +58,7 @@ export async function verifyCameraAccess(deviceId: string, userId: string): Prom
       and(
         eq(householdMembers.householdId, device.householdId),
         eq(householdMembers.userId, userId),
+        roles ? inArray(householdMembers.role, roles) : undefined,
       ),
     )
     .limit(1);

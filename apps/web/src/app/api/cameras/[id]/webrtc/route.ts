@@ -16,6 +16,7 @@ import { verifyCameraAccess } from '@/lib/camera-access';
 import { decrypt } from '@/lib/crypto';
 import { env } from '@/lib/env';
 import { logCameraEvent } from '@/lib/camera-log';
+import { checkCameraUrl, STREAM_CAMERA_SCHEMES } from '@/lib/camera-url-guard';
 import { buildGo2rtcSource } from '@/lib/go2rtc-source';
 import { getDb, cameras, devices } from '@pradomotica/db';
 
@@ -98,6 +99,23 @@ export async function POST(
       console.error('[webrtc] decrypt error for camera', id, ':', e);
       return new NextResponse('Internal error', { status: 500 });
     }
+
+    // Antes de registrar nada en go2rtc: él se conecta desde su contenedor,
+    // donde la app ya no puede comprobar a quién.
+    const checked = checkCameraUrl(rtspUrl, { schemes: STREAM_CAMERA_SCHEMES });
+    if (!checked.ok) {
+      logCameraEvent({
+        deviceId: id,
+        stage: 'stream',
+        httpStatus: 400,
+        message: 'URL no permitida',
+        detail: { reason: checked.reason },
+        userId: session.user.id,
+        headers: req.headers,
+      });
+      return new NextResponse('Invalid stream URL', { status: 400 });
+    }
+    rtspUrl = checked.url;
 
     const registered = await ensureStream(streamId, rtspUrl);
     if (!registered) {

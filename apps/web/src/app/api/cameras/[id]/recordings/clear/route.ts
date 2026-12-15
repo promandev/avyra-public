@@ -16,7 +16,7 @@ import { eq } from 'drizzle-orm';
 
 import { auth } from '@/lib/auth';
 import { cameraFetchJson } from '@/lib/camera-fetch';
-import { verifyCameraAccess } from '@/lib/camera-access';
+import { verifyCameraAccess, verifyCameraManage } from '@/lib/camera-access';
 import { decrypt } from '@/lib/crypto';
 import { getDb, cameras, devices } from '@pradomotica/db';
 
@@ -32,6 +32,10 @@ export async function DELETE(
   const { id } = await params;
   if (!(await verifyCameraAccess(id, session.user.id))) {
     return new NextResponse('Not found', { status: 404 });
+  }
+  // Ver las grabaciones es de todo el hogar; borrarlas, solo de owner y admin.
+  if (!(await verifyCameraManage(id, session.user.id))) {
+    return new NextResponse('Forbidden', { status: 403 });
   }
 
   const db = getDb();

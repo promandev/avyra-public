@@ -8,7 +8,29 @@
  */
 import http from 'node:http';
 
+import { checkCameraUrl, HTTP_CAMERA_SCHEMES } from './camera-url-guard.ts';
+
 const DEFAULT_TIMEOUT_MS = 8_000;
+
+/** Motivo de fallo cuando la URL no pasa la lista de permitidas: no se abre ningún socket. */
+export const CAMERA_URL_BLOCKED = 'blocked';
+
+/**
+ * `fetch` (undici) hacia una cámara. Antes de conectar pasa la URL por la lista
+ * de permitidas, y nunca sigue redirecciones: una cámara que contesta 3xx no
+ * puede llevar a la app a otro host. Devuelve 403 si la URL no se permite y
+ * 502 si la cámara redirige, igual que cualquier otro fallo de la cámara.
+ */
+export async function cameraFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const check = checkCameraUrl(url, { schemes: HTTP_CAMERA_SCHEMES });
+  if (!check.ok) return new Response('Camera URL not allowed', { status: 403 });
+  const res = await fetch(check.url, { ...init, redirect: 'manual' });
+  if (res.status >= 300 && res.status < 400) {
+    await res.body?.cancel().catch(() => {});
+    return new Response('Camera redirect not followed', { status: 502 });
+  }
+  return res;
+}
 
 /**
  * Fetch JSON from a camera HTTP endpoint using Node.js http module.
@@ -34,6 +56,9 @@ export async function cameraFetchJsonResult<T>(
   url: string,
   timeoutMs = DEFAULT_TIMEOUT_MS,
 ): Promise<CameraFetchResult<T>> {
+  if (!checkCameraUrl(url, { schemes: HTTP_CAMERA_SCHEMES }).ok) {
+    return { ok: false, error: CAMERA_URL_BLOCKED };
+  }
   return new Promise((resolve) => {
     let settled = false;
     const done = (r: CameraFetchResult<T>) => {
@@ -72,6 +97,10 @@ export async function cameraProxyStream(
   } = {},
 ): Promise<Response> {
   const { timeoutMs = 30_000, rangeHeader, contentType = 'video/mp4' } = options;
+
+  if (!checkCameraUrl(url, { schemes: HTTP_CAMERA_SCHEMES }).ok) {
+    return new Response('Camera URL not allowed', { status: 403 });
+  }
 
   return new Promise((resolve) => {
     const reqOptions: http.RequestOptions = {

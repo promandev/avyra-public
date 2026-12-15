@@ -17,6 +17,7 @@ import { eq } from 'drizzle-orm';
 
 import { auth } from '@/lib/auth';
 import { verifyCameraAccess } from '@/lib/camera-access';
+import { cameraFetch } from '@/lib/camera-fetch';
 import { decrypt } from '@/lib/crypto';
 import { getDb, cameras, devices } from '@pradomotica/db';
 
@@ -70,7 +71,7 @@ export async function GET(
     // req.signal ties this fetch to the browser connection lifetime:
     // when the user closes the modal the browser aborts the request,
     // which aborts the upstream fetch and releases the tablet connection.
-    const upstream = await fetch(streamUrl, {
+    const upstream = await cameraFetch(streamUrl, {
       headers: { Authorization: authHeader },
       signal: req.signal,
     });

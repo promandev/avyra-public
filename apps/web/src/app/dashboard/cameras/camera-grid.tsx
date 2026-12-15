@@ -126,7 +126,14 @@ function TabletAccessDialog({ cameraName, onVerified, onClose, pendingAction }: 
 
 // ── Grid principal ────────────────────────────────────────────────────────────
 
-export function CameraGrid({ cameras, tabletCameras = [], isAdmin, addButton }: { cameras: Camera[]; tabletCameras?: Camera[]; isAdmin?: boolean; addButton?: React.ReactNode }) {
+export function CameraGrid({ cameras, tabletCameras = [], isAdmin, canManage = false, addButton }: {
+  cameras: Camera[];
+  tabletCameras?: Camera[];
+  isAdmin?: boolean;
+  /** Owner o admin del hogar: ve editar, borrar y vaciar la SD. */
+  canManage?: boolean;
+  addButton?: React.ReactNode;
+}) {
   const [expanded, setExpanded] = useState<Camera | null>(null);
   const [editing, setEditing] = useState<EditableCameraData | null>(null);
   const [showTablets, setShowTablets] = useState(false);
@@ -184,7 +191,7 @@ export function CameraGrid({ cameras, tabletCameras = [], isAdmin, addButton }: 
     if (action === 'edit') setEditing(cam);
     if (action === 'delete') {
       if (!confirm(t('deleteCamera') + '?')) return;
-      deleteCamera(cam.id);
+      void deleteCamera(cam.id);
     }
   };
 
@@ -257,22 +264,26 @@ export function CameraGrid({ cameras, tabletCameras = [], isAdmin, addButton }: 
               </button>
               <div className="flex items-center gap-1">
                 {!cam.isTablet && <DevicePushToggle deviceId={cam.id} initial={cam.pushOn ?? true} />}
-                <button
-                  type="button"
-                  onClick={() => handleCameraAction(cam, 'edit')}
-                  className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground transition"
-                  title={t('editCamera')}
-                >
-                  <Pencil className="size-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleCameraAction(cam, 'delete')}
-                  className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition"
-                  title={t('deleteCamera')}
-                >
-                  <Trash2 className="size-4" />
-                </button>
+                {canManage && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleCameraAction(cam, 'edit')}
+                      className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground transition"
+                      title={t('editCamera')}
+                    >
+                      <Pencil className="size-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCameraAction(cam, 'delete')}
+                      className="rounded-md p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition"
+                      title={t('deleteCamera')}
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -288,11 +299,12 @@ export function CameraGrid({ cameras, tabletCameras = [], isAdmin, addButton }: 
           tabletStatus={expanded.tabletStatus}
           tabletPairingData={expanded.tabletPairingData}
           initialTimestamp={initialTimestamp}
+          canManage={canManage}
           onClose={close}
         />
       )}
 
-      {editing && (
+      {editing && canManage && (
         <EditCameraDialog camera={editing} onClose={closeEdit} />
       )}
 

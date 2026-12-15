@@ -9,6 +9,7 @@ import { eq } from 'drizzle-orm';
 
 import { auth } from '@/lib/auth';
 import { verifyCameraAccess } from '@/lib/camera-access';
+import { cameraFetch } from '@/lib/camera-fetch';
 import { decrypt } from '@/lib/crypto';
 import { getDb, cameras, devices } from '@pradomotica/db';
 
@@ -76,7 +77,7 @@ export async function GET(
   if (rangeHeader) upstreamHeaders['Range'] = rangeHeader;
 
   try {
-    const upstream = await fetch(videoUrl, {
+    const upstream = await cameraFetch(videoUrl, {
       headers: upstreamHeaders,
     });
 

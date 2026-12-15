@@ -6,8 +6,9 @@ import { getTranslations } from 'next-intl/server';
 
 import { auth } from '@/lib/auth';
 import { ADMIN_EMAIL, TABLET_CAMERA_MODEL } from '@/lib/camera-access';
+import { maskCameraUrl } from '@/lib/camera-url-guard';
 import { decrypt } from '@/lib/crypto';
-import { getActiveHouseholdId } from '@/lib/household';
+import { getActiveHouseholdId, getActiveHouseholdRole } from '@/lib/household';
 import { getDevicePushPrefs } from '@/lib/device-push';
 import { isSuperAdmin } from '@/lib/super-admin';
 import { eq } from 'drizzle-orm';
@@ -27,6 +28,10 @@ export default async function CamerasPage() {
   const db = getDb();
 
   const householdId = await getActiveHouseholdId(session.user.id);
+  // Añadir, editar, borrar y vaciar la SD es de owner y admin; el servidor lo
+  // comprueba en cada acción, aquí solo decide qué se enseña.
+  const role = await getActiveHouseholdRole(session.user.id);
+  const canManage = role === 'owner' || role === 'admin';
 
   const rawList = householdId
     ? await db
@@ -63,8 +68,11 @@ export default async function CamerasPage() {
         id: cam.id,
         name: cam.name,
         model: cam.model,
-        snapshotUrl: cam.snapshotUrlEnc ? decrypt(cam.snapshotUrlEnc) : null,
-        rtspUrl: cam.rtspUrlEnc ? decrypt(cam.rtspUrlEnc) : null,
+        // Las credenciales de la cámara no salen del servidor: quien no puede
+        // editarla no recibe sus URLs, y quien puede, las recibe con la
+        // contraseña tapada (al guardar sin tocarla se conserva la guardada).
+        snapshotUrl: canManage ? maskedUrl(cam.snapshotUrlEnc) : null,
+        rtspUrl: canManage ? maskedUrl(cam.rtspUrlEnc) : null,
         go2rtcStreamId: cam.go2rtcStreamId,
         isTablet: cam.model === TABLET_CAMERA_MODEL,
         tabletPaired: !!cam.tabletTokenHash,
@@ -93,7 +101,7 @@ export default async function CamerasPage() {
               <h1 className="text-3xl font-semibold tracking-tight">{t('title')}</h1>
               <p className="text-sm text-muted-foreground">{t('addFirst')}</p>
             </div>
-            <AddCameraButton isAdmin={isAdmin} />
+            {canManage && <AddCameraButton isAdmin={isAdmin} />}
           </header>
           <div className="glass flex flex-col items-center justify-center gap-3 rounded-2xl p-12 text-center animate-scale-in">
             <Camera className="size-10 text-primary" />
@@ -112,6 +120,7 @@ export default async function CamerasPage() {
             cameras={regularCameras}
             tabletCameras={isAdmin ? tabletCameras : []}
             isAdmin={isAdmin}
+            canManage={canManage}
             addButton={
               <div className="flex items-center gap-2">
                 {canViewLog && (
@@ -123,7 +132,7 @@ export default async function CamerasPage() {
                     {t('diagLogLink')}
                   </Link>
                 )}
-                <AddCameraButton isAdmin={isAdmin} />
+                {canManage && <AddCameraButton isAdmin={isAdmin} />}
               </div>
             }
           />
@@ -131,5 +140,14 @@ export default async function CamerasPage() {
       )}
     </div>
   );
+}
+
+function maskedUrl(enc: string | null): string | null {
+  if (!enc) return null;
+  try {
+    return maskCameraUrl(decrypt(enc)) || null;
+  } catch {
+    return null;
+  }
 }
 

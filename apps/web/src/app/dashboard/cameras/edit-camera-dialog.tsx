@@ -4,6 +4,7 @@ import { useActionState, useEffect } from 'react';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { Loader2, X, ChevronDown } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { CAMERA_URL_MASK } from '@/lib/camera-url-mask';
 import { editCamera, type EditCameraState } from './actions';
 
 const initial: EditCameraState = {};
@@ -84,6 +85,9 @@ export function EditCameraDialog({
                   defaultValue={camera.snapshotUrl ?? ''}
                   className="w-full rounded-md border border-border bg-background/50 px-3 py-2 text-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30"
                 />
+                {camera.snapshotUrl?.includes(CAMERA_URL_MASK) && (
+                  <p className="text-xs text-muted-foreground">{t('passwordKeptHint')}</p>
+                )}
               </div>
 
               <details className="group">
@@ -107,6 +111,9 @@ export function EditCameraDialog({
                       defaultValue={camera.rtspUrl ?? ''}
                       className="w-full rounded-md border border-border bg-background/50 px-3 py-2 text-sm outline-none transition focus:border-ring focus:ring-2 focus:ring-ring/30"
                     />
+                    {camera.rtspUrl?.includes(CAMERA_URL_MASK) && (
+                      <p className="text-xs text-muted-foreground">{t('passwordKeptHint')}</p>
+                    )}
                   </div>
                   <div className="space-y-1.5">
                     <label

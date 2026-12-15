@@ -1,15 +1,22 @@
 'use server';
 
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, or } from 'drizzle-orm';
 import { getTranslations } from 'next-intl/server';
 
 import { auth } from '@/lib/auth';
-import { ADMIN_EMAIL } from '@/lib/camera-access';
-import { encrypt } from '@/lib/crypto';
-import { getActiveHouseholdId } from '@/lib/household';
+import { ADMIN_EMAIL, verifyCameraManage } from '@/lib/camera-access';
+import {
+  checkCameraUrl,
+  HTTP_CAMERA_SCHEMES,
+  restoreMaskedPassword,
+  STREAM_CAMERA_SCHEMES,
+  type CameraUrlScheme,
+} from '@/lib/camera-url-guard';
+import { decrypt, encrypt } from '@/lib/crypto';
+import { getActiveHouseholdId, requireRole } from '@/lib/household';
 import { getDb, devices, cameras, tabletAgents } from '@pradomotica/db';
 
 const getSchema = async () => {
@@ -26,9 +33,60 @@ const getSchema = async () => {
       z.literal(''),
     ]).optional(),
     rtspUrl: z.string().url(t('invalidRtspUrl')).optional().or(z.literal('')),
-    go2rtcStreamId: z.string().max(100).optional().or(z.literal('')),
+    // Nombre del stream en go2rtc: sin su sintaxis (`#`, `:`, `/`, espacios…).
+    go2rtcStreamId: z
+      .string()
+      .regex(STREAM_ID_RE, t('streamIdInvalid'))
+      .optional()
+      .or(z.literal('')),
   });
 };
+
+const STREAM_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+type Translate = Awaited<ReturnType<typeof getTranslations<'cameras'>>>;
+
+/**
+ * Lo que llega del formulario → lo que se guarda. Primero vuelve a poner la
+ * contraseña guardada donde viene la máscara (solo si la cámara sigue en el
+ * mismo sitio), luego pasa la URL por la lista de permitidas y guarda su forma
+ * normalizada.
+ */
+function prepareCameraUrl(
+  submitted: string | undefined,
+  stored: string | null,
+  schemes: readonly CameraUrlScheme[],
+  t: Translate,
+): { ok: true; url: string | null } | { ok: false; error: string } {
+  if (!submitted) return { ok: true, url: null };
+  const restored = restoreMaskedPassword(submitted, stored);
+  if (!restored.ok) return { ok: false, error: t('reenterPassword') };
+  const checked = checkCameraUrl(restored.url, { schemes });
+  if (!checked.ok) return { ok: false, error: t('urlNotAllowed') };
+  return { ok: true, url: checked.url };
+}
+
+/**
+ * ¿Usa ya otra cámara este nombre de stream? Cuenta también los ids de
+ * dispositivo, que es el nombre que usa una cámara sin stream propio. En todos
+ * los hogares: go2rtc es uno solo.
+ */
+async function isStreamIdTaken(streamId: string, ownDeviceId: string | null): Promise<boolean> {
+  const rows = await getDb()
+    .select({ deviceId: cameras.deviceId })
+    .from(cameras)
+    .where(or(eq(cameras.go2rtcStreamId, streamId), eq(cameras.deviceId, streamId)));
+  return rows.some((r) => r.deviceId !== ownDeviceId);
+}
+
+function decryptOrNull(enc: string | null): string | null {
+  if (!enc) return null;
+  try {
+    return decrypt(enc);
+  } catch {
+    return null;
+  }
+}
 
 function newId() {
   const ts = Date.now();
@@ -55,8 +113,10 @@ export async function addCamera(
   formData: FormData,
 ): Promise<AddCameraState> {
   const tc = await getTranslations('common');
+  const t = await getTranslations('cameras');
   const session = await auth();
   if (!session?.user?.id) return { error: tc('notAuthenticated') };
+  if (!(await requireRole(session.user.id))) return { error: tc('forbidden') };
 
   const raw = {
     name: formData.get('name'),
@@ -73,6 +133,14 @@ export async function addCamera(
     return { error: first ?? tc('invalidData') };
   }
   const data = parsed.data;
+
+  const snapshot = prepareCameraUrl(data.snapshotUrl, null, HTTP_CAMERA_SCHEMES, t);
+  if (!snapshot.ok) return { error: snapshot.error };
+  const rtsp = prepareCameraUrl(data.rtspUrl, null, STREAM_CAMERA_SCHEMES, t);
+  if (!rtsp.ok) return { error: rtsp.error };
+  if (data.go2rtcStreamId && (await isStreamIdTaken(data.go2rtcStreamId, null))) {
+    return { error: t('streamIdTaken') };
+  }
 
   const householdId = await getActiveHouseholdId(session.user.id);
   if (!householdId) return { error: tc('noHomeConfigured') };
@@ -92,12 +160,12 @@ export async function addCamera(
       updatedAt: now,
     });
 
-    const sdBaseUrl = data.snapshotUrl ? deriveBaseHttpUrl(data.snapshotUrl) : null;
+    const sdBaseUrl = snapshot.url ? deriveBaseHttpUrl(snapshot.url) : null;
     await tx.insert(cameras).values({
       deviceId,
       model: data.model ?? null,
-      snapshotUrlEnc: data.snapshotUrl ? encrypt(data.snapshotUrl) : null,
-      rtspUrlEnc: data.rtspUrl ? encrypt(data.rtspUrl) : null,
+      snapshotUrlEnc: snapshot.url ? encrypt(snapshot.url) : null,
+      rtspUrlEnc: rtsp.url ? encrypt(rtsp.url) : null,
       sdHttpUrlEnc: sdBaseUrl ? encrypt(sdBaseUrl) : null,
       go2rtcStreamId: data.go2rtcStreamId ?? null,
     });
@@ -107,12 +175,14 @@ export async function addCamera(
   return { success: true };
 }
 
-export async function deleteCamera(deviceId: string): Promise<void> {
+export async function deleteCamera(deviceId: string): Promise<{ error?: string }> {
+  const tc = await getTranslations('common');
   const session = await auth();
-  if (!session?.user?.id) return;
+  if (!session?.user?.id) return { error: tc('notAuthenticated') };
+  if (!(await verifyCameraManage(deviceId, session.user.id))) return { error: tc('forbidden') };
 
   const householdId = await getActiveHouseholdId(session.user.id);
-  if (!householdId) return;
+  if (!householdId) return { error: tc('noHomeConfigured') };
 
   const db = getDb();
   const [device] = await db
@@ -121,10 +191,11 @@ export async function deleteCamera(deviceId: string): Promise<void> {
     .where(and(eq(devices.id, deviceId), eq(devices.householdId, householdId)))
     .limit(1);
 
-  if (!device) return;
+  if (!device) return { error: tc('invalidData') };
 
   await db.delete(devices).where(eq(devices.id, deviceId));
   revalidatePath('/dashboard/cameras');
+  return {};
 }
 
 export type EditCameraState = { error?: string; success?: boolean };
@@ -160,24 +231,43 @@ export async function editCamera(
 
   const db = getDb();
   const [device] = await db
-    .select({ id: devices.id })
+    .select({
+      id: devices.id,
+      snapshotUrlEnc: cameras.snapshotUrlEnc,
+      rtspUrlEnc: cameras.rtspUrlEnc,
+    })
     .from(devices)
+    .innerJoin(cameras, eq(cameras.deviceId, devices.id))
     .where(and(eq(devices.id, deviceId), eq(devices.householdId, householdId)))
     .limit(1);
   if (!device) return { error: t('cameraNotFound') };
+  if (!(await verifyCameraManage(deviceId, session.user.id))) return { error: tc('forbidden') };
+
+  const snapshot = prepareCameraUrl(
+    data.snapshotUrl,
+    decryptOrNull(device.snapshotUrlEnc),
+    HTTP_CAMERA_SCHEMES,
+    t,
+  );
+  if (!snapshot.ok) return { error: snapshot.error };
+  const rtsp = prepareCameraUrl(data.rtspUrl, decryptOrNull(device.rtspUrlEnc), STREAM_CAMERA_SCHEMES, t);
+  if (!rtsp.ok) return { error: rtsp.error };
+  if (data.go2rtcStreamId && (await isStreamIdTaken(data.go2rtcStreamId, deviceId))) {
+    return { error: t('streamIdTaken') };
+  }
 
   await db.transaction(async (tx) => {
     await tx
       .update(devices)
       .set({ name: data.name, updatedAt: new Date() })
       .where(eq(devices.id, deviceId));
-    const sdBaseUrl = data.snapshotUrl ? deriveBaseHttpUrl(data.snapshotUrl) : null;
+    const sdBaseUrl = snapshot.url ? deriveBaseHttpUrl(snapshot.url) : null;
     await tx
       .update(cameras)
       .set({
         model: data.model ?? null,
-        snapshotUrlEnc: data.snapshotUrl ? encrypt(data.snapshotUrl) : null,
-        rtspUrlEnc: data.rtspUrl ? encrypt(data.rtspUrl) : null,
+        snapshotUrlEnc: snapshot.url ? encrypt(snapshot.url) : null,
+        rtspUrlEnc: rtsp.url ? encrypt(rtsp.url) : null,
         sdHttpUrlEnc: sdBaseUrl ? encrypt(sdBaseUrl) : null,
         go2rtcStreamId: data.go2rtcStreamId ?? null,
       })
@@ -197,13 +287,14 @@ export async function updateCameraRtsp(
   const session = await auth();
   if (!session?.user?.id) return { error: tc('notAuthenticated') };
 
-  let parsed: URL;
   try {
-    parsed = new URL(rtspUrl);
-    if (parsed.protocol !== 'rtsp:') return { error: t('rtspMustStartWith') };
+    if (new URL(rtspUrl).protocol !== 'rtsp:') return { error: t('rtspMustStartWith') };
   } catch {
     return { error: t('invalidRtspUrl') };
   }
+  const checked = checkCameraUrl(rtspUrl, { schemes: ['rtsp:'] });
+  if (!checked.ok) return { error: t('urlNotAllowed') };
+  if (!(await verifyCameraManage(deviceId, session.user.id))) return { error: tc('forbidden') };
 
   const householdId = await getActiveHouseholdId(session.user.id);
   if (!householdId) return { error: tc('noHomeConfigured') };
@@ -218,7 +309,7 @@ export async function updateCameraRtsp(
 
   await db
     .update(cameras)
-    .set({ rtspUrlEnc: encrypt(rtspUrl) })
+    .set({ rtspUrlEnc: encrypt(checked.url) })
     .where(eq(cameras.deviceId, deviceId));
 
   return {};
@@ -298,6 +389,13 @@ export async function verifyTabletAccess(
   const expectedUser = env.TABLET_ACCESS_USER ?? '';
   const expectedPass = env.TABLET_ACCESS_PASSWORD ?? '';
   if (!expectedUser || !expectedPass) return { ok: false };
-  const ok = username === expectedUser && password === expectedPass;
-  return { ok };
+  // Resúmenes SHA-256 de ambos lados: misma longitud siempre, y la comparación
+  // no termina antes según cuánto se haya acertado.
+  const userOk = timingSafeEqual(sha256(username), sha256(expectedUser));
+  const passOk = timingSafeEqual(sha256(password), sha256(expectedPass));
+  return { ok: userOk && passOk };
+}
+
+function sha256(value: string): Buffer {
+  return createHash('sha256').update(value, 'utf8').digest();
 }

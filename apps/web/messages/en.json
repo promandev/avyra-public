@@ -402,7 +402,12 @@
     "tabletActivating": "Activating…",
     "tabletPairCopy": "Copy pairing data",
     "events": "Events",
-    "noEventsForFilter": "No events of this type on this day"
+    "noEventsForFilter": "No events of this type on this day",
+    "urlNotAllowed": "That address isn't allowed. Use the camera's IP on your home network (192.168.x.x or 10.x.x.x), not a host name.",
+    "reenterPassword": "You changed the camera's address or port: type its password again.",
+    "streamIdTaken": "Another camera already uses that stream ID. Pick a different one.",
+    "streamIdInvalid": "The stream ID can only contain letters, numbers, \"_\" and \"-\" (64 at most).",
+    "passwordKeptHint": "The password is hidden. If you leave it as is, the current one is kept."
   },
   "lights": {
     "title": "Lights",
@@ -1599,6 +1604,7 @@
       "birthDate": "Birth date (optional)",
       "linkedUser": "Their account (optional)",
       "noUser": "No account",
+      "order": "Order in lists",
       "moveUp": "Move up",
       "moveDown": "Move down",
       "confirmDeleteMember": "Delete {name}? Their events and chores are kept.",

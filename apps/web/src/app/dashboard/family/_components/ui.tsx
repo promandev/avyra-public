@@ -3,7 +3,7 @@
 /** Piezas comunes de los formularios y listas de Familia. */
 
 import { startTransition, useActionState, useEffect, useState, useTransition, type ReactNode } from 'react';
-import { Loader2, X } from 'lucide-react';
+import { ChevronRight, Loader2, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { BottomSheet } from '@/components/bottom-sheet';
@@ -85,6 +85,55 @@ export function Chip({
   );
 }
 
+/** Interruptor con su texto; toda la fila se puede tocar. */
+export function Switch({
+  label,
+  hint,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className="flex min-h-11 w-full items-center justify-between gap-3 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-primary/50 disabled:opacity-60"
+    >
+      <span className="min-w-0">
+        <span className="block text-sm font-medium">{label}</span>
+        {hint && <span className="block text-xs text-muted-foreground">{hint}</span>}
+      </span>
+      <span aria-hidden className={`relative h-6 w-11 shrink-0 rounded-full transition ${checked ? 'bg-primary' : 'bg-muted-foreground/30'}`}>
+        <span className={`absolute top-0.5 size-5 rounded-full bg-background transition-all ${checked ? 'left-[1.375rem]' : 'left-0.5'}`} />
+      </span>
+    </button>
+  );
+}
+
+/** Una fila de lista que se toca entera para editarla. */
+export function RowButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="-mx-2 flex min-h-12 w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-1.5 text-left outline-none transition hover:bg-accent focus-visible:ring-2 focus-visible:ring-primary/50"
+    >
+      {children}
+      <span className="sr-only">{label}</span>
+      <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+    </button>
+  );
+}
+
 export function Dot({ color }: { color: string }) {
   return <span aria-hidden className="inline-block size-2.5 shrink-0 rounded-full" style={{ background: color }} />;
 }
@@ -145,9 +194,9 @@ export function FormSheet({
         <ErrorText code={state.error} />
         <ErrorText code={state.warning} tone="warning" />
         {children}
-        <div className="flex items-center justify-between gap-3 pt-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
           <div>{footer}</div>
-          <div className="flex gap-2">
+          <div className="ml-auto flex gap-2">
             <button type="button" onClick={onClose} className={ghostButton}>
               {state.warning ? tf('close') : tc('cancel')}
             </button>
@@ -171,13 +220,14 @@ export function useRunAction() {
   const [error, setError] = useState<string | undefined>();
   const [warning, setWarning] = useState<string | undefined>();
   const run = (action: () => Promise<ActionState>, confirmText?: string, onDone?: () => void) => {
-    if (confirmText && !window.confirm(confirmText)) return;
+    if (confirmText && !window.confirm(confirmText)) return false;
     start(async () => {
       const result = await action();
       setError(result.error);
       setWarning(result.warning);
       if (result.ok) onDone?.();
     });
+    return true;
   };
   return { run, pending, error, warning };
 }

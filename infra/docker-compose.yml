@@ -134,10 +134,11 @@ services:
   #   3. En la configuración del tunnel añade una "Public Hostname":
   #        Hostname: tu-subdominio.tudominio.com
   #        Service:  http://app:3000
-  # El tráfico de cámara (WebRTC/go2rtc) necesita una ruta adicional:
-  #        Hostname: stream.tudominio.com
-  #        Service:  http://go2rtc:1984
-  # Y la bóveda de contraseñas otra:
+  # NUNCA añadas una ruta hacia go2rtc (puerto 1984): su API no tiene
+  # autenticación y devuelve la URL RTSP de cada cámara con su contraseña. El
+  # directo ya sale por la app (/api/cameras/[id]/stream y /webrtc), que habla
+  # con go2rtc por la red interna de Docker.
+  # La bóveda de contraseñas sí lleva su propia ruta:
   #        Hostname: vault.tudominio.com
   #        Service:  http://vaultwarden:80
   cloudflared:

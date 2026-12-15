@@ -12,6 +12,7 @@ import { eq } from 'drizzle-orm';
 
 import { auth } from '@/lib/auth';
 import { verifyCameraAccess } from '@/lib/camera-access';
+import { checkCameraUrl, STREAM_CAMERA_SCHEMES } from '@/lib/camera-url-guard';
 import { decrypt } from '@/lib/crypto';
 import { env } from '@/lib/env';
 import { getDb, cameras, devices } from '@pradomotica/db';
@@ -79,6 +80,18 @@ export async function GET(
   let rtspUrl: string | null = null;
   if (row.rtspUrlEnc) {
     try { rtspUrl = decrypt(row.rtspUrlEnc); } catch { /* ignore */ }
+  }
+  // Una URL fuera de la lista de permitidas no se registra en go2rtc ni sirve
+  // de base para probar alternativas.
+  let urlRefused = false;
+  if (rtspUrl) {
+    const checked = checkCameraUrl(rtspUrl, { schemes: STREAM_CAMERA_SCHEMES });
+    if (checked.ok) {
+      rtspUrl = checked.url;
+    } else {
+      rtspUrl = null;
+      urlRefused = true;
+    }
   }
 
   // ── Consultar go2rtc ──────────────────────────────────────────────────────
@@ -303,7 +316,9 @@ export async function GET(
   if (!go2rtcReachable) {
     issues.push('go2rtc no está en ejecución o no es accesible');
   }
-  if (!rtspUrl) {
+  if (urlRefused) {
+    issues.push('La URL de la cámara no está permitida: usa la IP de la cámara en la red de casa');
+  } else if (!rtspUrl) {
     issues.push('No hay URL RTSP configurada para esta cámara');
   }
   if (go2rtcReachable && !streamExists) {
@@ -325,15 +340,18 @@ export async function GET(
     // Sugerir URL alternativa si encontramos una con audio
     const withAudio = alternativeUrls.find((a) => a.hasAudio);
     if (withAudio) {
-      suggestions.push(`Se encontró audio en una URL alternativa: ${withAudio.url}`);
+      suggestions.push(`Se encontró audio en una URL alternativa: ${hideHost(withAudio.url)}`);
     } else {
       suggestions.push('El micrófono de la cámara puede estar desactivado en su configuración interna');
     }
   }
 
+  // Ninguna respuesta de la API lleva la URL guardada de la cámara: solo si la
+  // hay, y las alternativas con el host tapado.
   return NextResponse.json({
     streamId,
-    rtspUrl: rtspUrl ? rtspUrl.replace(/:[^@]+@/, ':***@') : null,
+    rtspConfigured: !!rtspUrl,
+    rtspUrlRefused: urlRefused,
     go2rtcReachable,
     streamExists,
     streamActive,
@@ -345,6 +363,19 @@ export async function GET(
     hasAudioTrack,
     issues,
     suggestions,
-    alternativeUrls: alternativeUrls.length > 0 ? alternativeUrls : undefined,
+    alternativeUrls:
+      alternativeUrls.length > 0
+        ? alternativeUrls.map((a) => ({ ...a, url: hideHost(a.url) }))
+        : undefined,
   });
+}
+
+/** `rtsp://192.168.1.x:8554/ch0` → `rtsp://<cámara>:8554/ch0`. */
+function hideHost(raw: string): string {
+  try {
+    const u = new URL(raw);
+    return raw.replace(u.hostname, '<cámara>');
+  } catch {
+    return '<cámara>';
+  }
 }

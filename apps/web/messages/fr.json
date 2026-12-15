@@ -402,7 +402,12 @@
     "tabletActivating": "Activation…",
     "tabletPairCopy": "Copier les données d'association",
     "events": "Événements",
-    "noEventsForFilter": "Aucun événement de ce type ce jour-là"
+    "noEventsForFilter": "Aucun événement de ce type ce jour-là",
+    "urlNotAllowed": "Cette adresse n'est pas autorisée. Utilisez l'IP de la caméra sur le réseau de la maison (192.168.x.x ou 10.x.x.x), pas un nom d'hôte.",
+    "reenterPassword": "Vous avez changé l'adresse ou le port de la caméra : saisissez à nouveau son mot de passe.",
+    "streamIdTaken": "Une autre caméra utilise déjà cet ID de flux. Choisissez-en un autre.",
+    "streamIdInvalid": "L'ID de flux ne peut contenir que des lettres, des chiffres, « _ » et « - » (64 au maximum).",
+    "passwordKeptHint": "Le mot de passe est masqué. Si vous n'y touchez pas, l'actuel est conservé."
   },
   "lights": {
     "title": "Lumières",
@@ -1599,6 +1604,7 @@
       "birthDate": "Date de naissance (facultatif)",
       "linkedUser": "Son compte (facultatif)",
       "noUser": "Sans compte",
+      "order": "Ordre dans les listes",
       "moveUp": "Monter",
       "moveDown": "Descendre",
       "confirmDeleteMember": "Supprimer {name} ? Ses événements et tâches sont conservés.",

@@ -13,6 +13,7 @@ import { eq, desc, and } from 'drizzle-orm';
 
 import { auth } from '@/lib/auth';
 import { verifyCameraAccess } from '@/lib/camera-access';
+import { cameraFetch } from '@/lib/camera-fetch';
 import { decrypt } from '@/lib/crypto';
 import { newId } from '@/lib/id';
 import { getDb, devices, cameras, cameraMotionEvents, householdMembers } from '@pradomotica/db';
@@ -98,7 +99,7 @@ export async function GET(
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 5000);
     const cred = Buffer.from(`${username}:${password}`).toString('base64');
-    const res = await fetch(sensorsUrl, {
+    const res = await cameraFetch(sensorsUrl, {
       headers: { Authorization: `Basic ${cred}` },
       signal: controller.signal,
     });

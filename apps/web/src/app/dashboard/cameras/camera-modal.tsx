@@ -49,6 +49,8 @@ interface CameraModalProps {
   tabletStatus?: string | null;
   tabletPairingData?: string | null;
   initialTimestamp?: string | null;
+  /** Owner o admin del hogar: puede poner la URL RTSP y vaciar la SD. */
+  canManage?: boolean;
   onClose: () => void;
 }
 
@@ -375,7 +377,7 @@ function DatePicker({ value, onChange, maxDate }: DatePickerProps) {
 
 // ─── Componente principal ─────────────────────────────────────────────────────
 
-export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabletStatus, tabletPairingData, initialTimestamp, onClose }: CameraModalProps) {
+export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabletStatus, tabletPairingData, initialTimestamp, canManage = false, onClose }: CameraModalProps) {
   const t = useTranslations('cameras');
   const tc = useTranslations('common');
   const tRef = useRef(t);
@@ -1772,8 +1774,8 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
               <AlertCircle className="size-10 text-red-400 shrink-0" />
               <p className="text-sm max-w-sm">{streamError}</p>
 
-              {/* Formulario para RTSP inline */}
-              {errorType === 'no_rtsp' && (
+              {/* Formulario para RTSP inline (solo quien puede editar la cámara) */}
+              {errorType === 'no_rtsp' && canManage && (
                 <div className="w-full max-w-sm space-y-2">
                   {rtspSaved ? (
                     <p className="flex items-center gap-1.5 justify-center text-green-400 text-sm">
@@ -2241,6 +2243,7 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
                 {t('sdClearError')}
               </span>
             )}
+            {canManage && (
             <button
               type="button"
               onClick={clearSD}
@@ -2255,6 +2258,7 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
               )}
               {t('clearSd')}
             </button>
+            )}
           </div>
         </div>
         )}
