@@ -20,6 +20,7 @@ import {
   type VacuumDirection,
 } from '@/lib/vacuum';
 import { getDb, devices, vacuums } from '@pradomotica/db';
+import { isSectionDenied, sectionForbiddenMessage } from '@/lib/section-access';
 
 const PATH = '/dashboard/vacuum';
 const ENTITY_ID = /^[a-z_]+\.[a-z0-9_]+$/;
@@ -75,6 +76,7 @@ export async function addVacuum(
   _prev: VacuumFormState,
   formData: FormData,
 ): Promise<VacuumFormState> {
+  if (await isSectionDenied('vacuum')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const session = await auth();
   if (!session?.user?.id) return { error: tc('notAuthenticated') };
@@ -121,6 +123,7 @@ export async function editVacuum(
   _prev: VacuumFormState,
   formData: FormData,
 ): Promise<VacuumFormState> {
+  if (await isSectionDenied('vacuum')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const session = await auth();
   if (!session?.user?.id) return { error: tc('notAuthenticated') };
@@ -164,6 +167,7 @@ export async function editVacuum(
 }
 
 export async function deleteVacuum(deviceId: string): Promise<void> {
+  if (await isSectionDenied('vacuum')) return;
   const session = await auth();
   if (!session?.user?.id) return;
   if (!(await requireRole(session.user.id))) return;
@@ -227,6 +231,7 @@ export async function runVacuumCommand(
   deviceId: string,
   command: SimpleCommand,
 ): Promise<VacuumActionResult> {
+  if (await isSectionDenied('vacuum')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const tv = await getTranslations('vacuum');
   if (!SIMPLE_COMMANDS.includes(command)) return { error: tc('invalidData') };
@@ -255,6 +260,7 @@ export async function startVacuumInMode(
   deviceId: string,
   mode: VacuumCleanMode,
 ): Promise<VacuumActionResult> {
+  if (await isSectionDenied('vacuum')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const tv = await getTranslations('vacuum');
   if (!VACUUM_CLEAN_MODES.includes(mode)) return { error: tc('invalidData') };
@@ -289,6 +295,7 @@ export async function setVacuumFanSpeed(
   deviceId: string,
   fanSpeed: string,
 ): Promise<VacuumActionResult> {
+  if (await isSectionDenied('vacuum')) return { error: await sectionForbiddenMessage() };
   const tv = await getTranslations('vacuum');
 
   const target = await resolveVacuumEntity(deviceId);
@@ -336,6 +343,7 @@ export async function driveVacuum(
   deviceId: string,
   direction: VacuumDirection,
 ): Promise<VacuumActionResult> {
+  if (await isSectionDenied('vacuum')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const tv = await getTranslations('vacuum');
   if (!Object.hasOwn(DIRECTION_COMMANDS, direction)) return { error: tc('invalidData') };

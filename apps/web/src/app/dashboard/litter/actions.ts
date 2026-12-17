@@ -25,6 +25,7 @@ import {
 } from '@/lib/litter';
 import { getHouseholdCats, reassignCats, reclassifyVisits } from '@/lib/litter-data';
 import { getDb, devices, litterBoxes, litterCats, litterVisits } from '@pradomotica/db';
+import { isSectionDenied, sectionForbiddenMessage } from '@/lib/section-access';
 
 const PATH = '/dashboard/litter';
 const ENTITY_ID = /^[a-z_]+\.[a-z0-9_]+$/;
@@ -124,6 +125,7 @@ export async function addLitterBox(
   _prev: LitterFormState,
   formData: FormData,
 ): Promise<LitterFormState> {
+  if (await isSectionDenied('litter')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const session = await auth();
   if (!session?.user?.id) return { error: tc('notAuthenticated') };
@@ -162,6 +164,7 @@ export async function editLitterBox(
   _prev: LitterFormState,
   formData: FormData,
 ): Promise<LitterFormState> {
+  if (await isSectionDenied('litter')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const session = await auth();
   if (!session?.user?.id) return { error: tc('notAuthenticated') };
@@ -199,6 +202,7 @@ export async function editLitterBox(
 }
 
 export async function deleteLitterBox(deviceId: string): Promise<void> {
+  if (await isSectionDenied('litter')) return;
   const session = await auth();
   if (!session?.user?.id) return;
   if (!(await requireRole(session.user.id))) return;
@@ -260,6 +264,7 @@ export async function runLitterCommand(
   deviceId: string,
   command: LitterCommand,
 ): Promise<LitterActionResult> {
+  if (await isSectionDenied('litter')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const tl = await getTranslations('litter');
   if (!LITTER_COMMANDS.includes(command)) return { error: tc('invalidData') };
@@ -284,6 +289,7 @@ export async function runLitterCommand(
 
 /** Enciende o apaga la limpieza automática que hace el arenero tras cada visita. */
 export async function setLitterAutoClean(deviceId: string, enabled: boolean): Promise<LitterActionResult> {
+  if (await isSectionDenied('litter')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const tl = await getTranslations('litter');
   if (typeof enabled !== 'boolean') return { error: tc('invalidData') };
@@ -310,6 +316,7 @@ export async function setLitterAutoClean(deviceId: string, enabled: boolean): Pr
  * ajusta a los límites y al paso que anuncia la propia entidad.
  */
 export async function setLitterCleanDelay(deviceId: string, value: number): Promise<LitterActionResult> {
+  if (await isSectionDenied('litter')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const tl = await getTranslations('litter');
   if (typeof value !== 'number' || !Number.isFinite(value)) return { error: tc('invalidData') };
@@ -343,6 +350,7 @@ export async function saveLitterCat(
   name: string,
   referenceWeightKg: number,
 ): Promise<LitterActionResult> {
+  if (await isSectionDenied('litter')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const tl = await getTranslations('litter');
   const session = await auth();
@@ -385,6 +393,7 @@ export async function saveLitterCat(
 }
 
 export async function deleteLitterCat(catId: string): Promise<LitterActionResult> {
+  if (await isSectionDenied('litter')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const session = await auth();
   if (!session?.user?.id) return { error: tc('notAuthenticated') };
@@ -412,6 +421,7 @@ export async function correctLitterVisit(
   visitId: string,
   change: { catId?: string | null; kind?: LitterVisitKind | 'auto' },
 ): Promise<LitterActionResult> {
+  if (await isSectionDenied('litter')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const session = await auth();
   if (!session?.user?.id) return { error: tc('notAuthenticated') };

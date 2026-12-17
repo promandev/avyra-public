@@ -59,7 +59,6 @@
     "loginFailed": "Sign in failed. Please try again.",
     "loginFailedCredentials": "Sign in failed. Please check your credentials.",
     "wrongCredentials": "Incorrect email or password.",
-    "sessionAs": "Signed in as",
     "logout": "Sign out"
   },
   "members": {
@@ -244,7 +243,11 @@
     "shopping": "Shopping",
     "vault": "Vault",
     "system": "System",
-    "finance": "Finances"
+    "finance": "Finances",
+    "private": "Private",
+    "account": "Account",
+    "myAccount": "My account",
+    "language": "Language"
   },
   "settings": {
     "title": "Household settings",
@@ -1763,6 +1766,21 @@
       "prize": "Prize",
       "prizeHint": "The week starts on Monday and the count starts again.",
       "prizePlaceholder": "Friday film"
+    }
+  },
+  "sections": {
+    "button": "Sections",
+    "title": "{name}'s sections",
+    "summaryAll": "All sections",
+    "summarySome": "{count} of {total} sections",
+    "note": "Choose what this read-only user can open. Owners and admins always see everything, and this stops applying if you change their role.",
+    "groupHome": "Home",
+    "noneWarning": "With no sections they will only see the home page with the weather.",
+    "errors": {
+      "notAuthenticated": "Your session has expired. Sign in again.",
+      "invalid": "The selection could not be read. Try again.",
+      "forbidden": "Only the household owner can change this.",
+      "notViewer": "This member is no longer read-only."
     }
   }
 }

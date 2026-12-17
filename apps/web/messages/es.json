@@ -59,7 +59,6 @@
     "loginFailed": "No se pudo iniciar sesión. Inténtalo de nuevo.",
     "loginFailedCredentials": "No se pudo iniciar sesión. Revisa tus credenciales e inténtalo de nuevo.",
     "wrongCredentials": "Email o contraseña incorrectos.",
-    "sessionAs": "Sesión iniciada como",
     "logout": "Cerrar sesión"
   },
   "members": {
@@ -244,7 +243,11 @@
     "shopping": "Compra",
     "vault": "Bóveda",
     "system": "Sistema",
-    "finance": "Finanzas"
+    "finance": "Finanzas",
+    "private": "Privado",
+    "account": "Cuenta",
+    "myAccount": "Mi cuenta",
+    "language": "Idioma"
   },
   "settings": {
     "title": "Ajustes del hogar",
@@ -1763,6 +1766,21 @@
       "prize": "Premio",
       "prizeHint": "La semana empieza el lunes y la cuenta vuelve a cero.",
       "prizePlaceholder": "Peli del viernes"
+    }
+  },
+  "sections": {
+    "button": "Secciones",
+    "title": "Secciones de {name}",
+    "summaryAll": "Todas las secciones",
+    "summarySome": "{count} de {total} secciones",
+    "note": "Elige qué puede abrir este usuario de solo lectura. Propietarios y administradores ven siempre todas, y si cambias su rol esto deja de aplicarse.",
+    "groupHome": "Hogar",
+    "noneWarning": "Sin ninguna sección solo verá la portada con el tiempo.",
+    "errors": {
+      "notAuthenticated": "Tu sesión ha caducado. Vuelve a entrar.",
+      "invalid": "No se ha podido leer la selección. Inténtalo de nuevo.",
+      "forbidden": "Solo el propietario del hogar puede cambiar esto.",
+      "notViewer": "Este miembro ya no es de solo lectura."
     }
   }
 }

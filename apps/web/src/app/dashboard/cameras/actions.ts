@@ -18,6 +18,7 @@ import {
 import { decrypt, encrypt } from '@/lib/crypto';
 import { getActiveHouseholdId, requireRole } from '@/lib/household';
 import { getDb, devices, cameras, tabletAgents } from '@pradomotica/db';
+import { isSectionDenied, sectionForbiddenMessage } from '@/lib/section-access';
 
 const getSchema = async () => {
   const t = await getTranslations('cameras');
@@ -112,6 +113,7 @@ export async function addCamera(
   _prev: AddCameraState,
   formData: FormData,
 ): Promise<AddCameraState> {
+  if (await isSectionDenied('cameras')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const t = await getTranslations('cameras');
   const session = await auth();
@@ -176,6 +178,7 @@ export async function addCamera(
 }
 
 export async function deleteCamera(deviceId: string): Promise<{ error?: string }> {
+  if (await isSectionDenied('cameras')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const session = await auth();
   if (!session?.user?.id) return { error: tc('notAuthenticated') };
@@ -205,6 +208,7 @@ export async function editCamera(
   _prev: EditCameraState,
   formData: FormData,
 ): Promise<EditCameraState> {
+  if (await isSectionDenied('cameras')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const t = await getTranslations('cameras');
   const session = await auth();
@@ -282,6 +286,7 @@ export async function updateCameraRtsp(
   deviceId: string,
   rtspUrl: string,
 ): Promise<{ error?: string }> {
+  if (await isSectionDenied('cameras')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const t = await getTranslations('cameras');
   const session = await auth();
@@ -327,6 +332,7 @@ export async function addTabletCamera(
   _prev: AddTabletCameraState,
   formData: FormData,
 ): Promise<AddTabletCameraState> {
+  if (await isSectionDenied('cameras')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const session = await auth();
   if (!session?.user?.id) return { error: tc('notAuthenticated') };
@@ -385,6 +391,7 @@ export async function verifyTabletAccess(
   username: string,
   password: string,
 ): Promise<{ ok: boolean }> {
+  if (await isSectionDenied('cameras')) return { ok: false };
   const { env } = await import('@/lib/env');
   const expectedUser = env.TABLET_ACCESS_USER ?? '';
   const expectedPass = env.TABLET_ACCESS_PASSWORD ?? '';

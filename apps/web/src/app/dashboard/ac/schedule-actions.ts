@@ -6,6 +6,7 @@ import { getDb, devices, acUnits, acSchedules } from '@pradomotica/db';
 import { getActiveHouseholdId } from '@/lib/household';
 import { newId } from '@/lib/id';
 import { createHaAutomation, deleteHaAutomation } from '@/lib/ha';
+import { isSectionDenied, sectionForbiddenMessage } from '@/lib/section-access';
 
 export interface AcSchedule {
   id: string;
@@ -41,6 +42,7 @@ async function getAuthorizedAcDevice(deviceId: string, userId: string) {
 }
 
 export async function getAcSchedules(deviceId: string): Promise<AcSchedule[]> {
+  if (await isSectionDenied('ac')) return [];
   const session = await auth();
   if (!session?.user?.id) return [];
 
@@ -79,6 +81,7 @@ export async function addAcSchedule(
     fanMode: string | null;
   },
 ): Promise<{ error?: string; schedule?: AcSchedule }> {
+  if (await isSectionDenied('ac')) return { error: await sectionForbiddenMessage() };
   const session = await auth();
   if (!session?.user?.id) return { error: 'Unauthorized' };
 
@@ -200,6 +203,7 @@ export async function addAcSchedule(
 export async function deleteAcSchedule(
   scheduleId: string,
 ): Promise<{ error?: string }> {
+  if (await isSectionDenied('ac')) return { error: await sectionForbiddenMessage() };
   const session = await auth();
   if (!session?.user?.id) return { error: 'Unauthorized' };
 

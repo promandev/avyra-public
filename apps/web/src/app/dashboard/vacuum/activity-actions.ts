@@ -6,11 +6,13 @@ import { auth } from '@/lib/auth';
 import { getActiveHouseholdId } from '@/lib/household';
 import type { VacuumSession } from '@/lib/vacuum';
 import { getDb, devices, vacuums, vacuumSessions } from '@pradomotica/db';
+import { isSectionDenied } from '@/lib/section-access';
 
 /** Lo que cabe con holgura en la lista plegable de la tarjeta. */
 const MAX_SESSIONS = 30;
 
 export async function getVacuumSessions(deviceId: string): Promise<VacuumSession[]> {
+  if (await isSectionDenied('vacuum')) return [];
   const session = await auth();
   if (!session?.user?.id || typeof deviceId !== 'string') return [];
 

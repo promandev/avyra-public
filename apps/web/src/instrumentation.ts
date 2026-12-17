@@ -539,6 +539,10 @@ export async function register() {
         -- sección Familia y el kiosco al leer eventos y tareas.
         ALTER TABLE "family_events" ADD COLUMN IF NOT EXISTS "created_by_kiosk_id" text REFERENCES "kiosk_devices"("id") ON DELETE SET NULL;
         ALTER TABLE "family_tasks" ADD COLUMN IF NOT EXISTS "created_by_kiosk_id" text REFERENCES "kiosk_devices"("id") ON DELETE SET NULL;
+
+        -- Acceso por secciones (0026). Crítica: está en el esquema de
+        -- household_members, que se lee en cada página y acción del panel.
+        ALTER TABLE "household_members" ADD COLUMN IF NOT EXISTS "denied_sections" text[] NOT NULL DEFAULT '{}'::text[];
       `);
       console.log('[db] Schema fallback applied');
 

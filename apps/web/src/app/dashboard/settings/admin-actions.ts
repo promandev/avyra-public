@@ -6,6 +6,8 @@ import { eq, and, inArray, notInArray } from 'drizzle-orm';
 
 import { auth } from '@/lib/auth';
 import { newId } from '@/lib/id';
+import type { HouseholdSection, ViewerSectionsError } from '@/lib/household-sections';
+import { updateViewerSections } from '@/lib/section-access-admin';
 import {
   getDb,
   users,
@@ -43,6 +45,8 @@ export type AdminHousehold = {
     role: HouseholdRole;
     email: string;
     displayName: string | null;
+    /** Secciones bloqueadas; sólo cuentan si el rol es `viewer`. */
+    deniedSections: string[];
   }[];
 };
 
@@ -78,6 +82,7 @@ export async function getAdminData(): Promise<AdminData | { error: string }> {
         role: householdMembers.role,
         email: users.email,
         displayName: users.displayName,
+        deniedSections: householdMembers.deniedSections,
       })
       .from(householdMembers)
       .innerJoin(users, eq(users.id, householdMembers.userId)),
@@ -103,6 +108,7 @@ export async function getAdminData(): Promise<AdminData | { error: string }> {
       role: m.role,
       email: m.email,
       displayName: m.displayName,
+      deniedSections: m.deniedSections,
     });
   }
 
@@ -328,6 +334,25 @@ export async function adminUpdateMemberRole(
 
   revalidatePath('/dashboard/settings');
   return { success: true };
+}
+
+// ─── Viewer sections ──────────────────────────────────────────────────────────
+
+/** Secciones de un viewer de cualquier hogar. Mismo núcleo que la página Miembros. */
+export async function adminSetViewerSections(
+  householdId: string,
+  userId: string,
+  allowed: HouseholdSection[],
+): Promise<{ error?: ViewerSectionsError }> {
+  const adminId = await requireAdmin();
+  if (!adminId) return { error: 'forbidden' };
+
+  const result = await updateViewerSections(adminId, { householdId, userId, allowed });
+  if (result === 'ok') {
+    revalidatePath('/dashboard', 'layout');
+    return {};
+  }
+  return { error: result === 'not-viewer' ? 'notViewer' : result };
 }
 
 // ─── Enable/disable push notifications for a user ─────────────────────────────

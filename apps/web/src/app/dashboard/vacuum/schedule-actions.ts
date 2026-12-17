@@ -15,6 +15,7 @@ import {
   type VacuumCleanMode,
 } from '@/lib/vacuum';
 import { getDb, devices, vacuums, vacuumSchedules } from '@pradomotica/db';
+import { isSectionDenied, sectionForbiddenMessage } from '@/lib/section-access';
 
 export interface VacuumSchedule {
   id: string;
@@ -51,6 +52,7 @@ function toCleanMode(value: string): VacuumCleanMode {
 }
 
 export async function getVacuumSchedules(deviceId: string): Promise<VacuumSchedule[]> {
+  if (await isSectionDenied('vacuum')) return [];
   const session = await auth();
   if (!session?.user?.id) return [];
 
@@ -84,6 +86,7 @@ export async function addVacuumSchedule(
     cleanMode: VacuumCleanMode;
   },
 ): Promise<{ error?: string; schedule?: VacuumSchedule }> {
+  if (await isSectionDenied('vacuum')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const tv = await getTranslations('vacuum');
   const session = await auth();
@@ -194,6 +197,7 @@ export async function addVacuumSchedule(
 }
 
 export async function deleteVacuumSchedule(scheduleId: string): Promise<{ error?: string }> {
+  if (await isSectionDenied('vacuum')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const tv = await getTranslations('vacuum');
   const session = await auth();

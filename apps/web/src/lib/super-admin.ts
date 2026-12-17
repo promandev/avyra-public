@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 
 import { getDb, users } from '@pradomotica/db';
 import { auth } from './auth';
+import { SUPER_ADMIN_EMAIL } from './super-admin-email';
 
 /**
  * Cuenta con acceso a las secciones de *plataforma* (no de hogar).
@@ -11,7 +12,7 @@ import { auth } from './auth';
  * concreto. Esto es otra cosa: secciones que no pertenecen a ningún hogar y que
  * sólo debe ver el dueño de la instalación.
  */
-export const SUPER_ADMIN_EMAIL = 'user@example.com';
+export { SUPER_ADMIN_EMAIL };
 
 /** True si el usuario es super admin, por flag en BD o por email semilla. */
 export async function isSuperAdmin(userId: string): Promise<boolean> {

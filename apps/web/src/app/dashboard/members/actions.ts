@@ -8,6 +8,8 @@ import { eq, and, gt, isNull } from 'drizzle-orm';
 import { auth } from '@/lib/auth';
 import { newId } from '@/lib/id';
 import { getActiveHouseholdId } from '@/lib/household';
+import type { HouseholdSection, ViewerSectionsError } from '@/lib/household-sections';
+import { canConfigureSections, updateViewerSections } from '@/lib/section-access-admin';
 import {
   getDb,
   householdMembers,
@@ -69,10 +71,14 @@ export async function listHouseholdMembers() {
       joinedAt: householdMembers.joinedAt,
       email: users.email,
       displayName: users.displayName,
+      deniedSections: householdMembers.deniedSections,
     })
     .from(householdMembers)
     .innerJoin(users, eq(users.id, householdMembers.userId))
     .where(eq(householdMembers.householdId, household.householdId));
+
+  // Las secciones de cada viewer sólo las ve quien puede cambiarlas.
+  const canConfigure = await canConfigureSections(session.user.id, household.householdId);
 
   const invites = await db
     .select({
@@ -96,9 +102,32 @@ export async function listHouseholdMembers() {
     householdName: household.householdName,
     currentUserId: session.user.id,
     currentRole: household.role,
-    members,
+    canConfigureSections: canConfigure,
+    members: members.map((m) => ({ ...m, deniedSections: canConfigure ? m.deniedSections : [] })),
     invites,
   };
+}
+
+// ─── Viewer sections ──────────────────────────────────────────────────────────
+
+/**
+ * Secciones que puede abrir un miembro de solo lectura. Sólo el propietario
+ * del hogar o el super admin; la comprobación se repite en el núcleo.
+ */
+export async function setViewerSections(
+  householdId: string,
+  userId: string,
+  allowed: HouseholdSection[],
+): Promise<{ error?: ViewerSectionsError }> {
+  const session = await auth();
+  if (!session?.user?.id) return { error: 'notAuthenticated' };
+
+  const result = await updateViewerSections(session.user.id, { householdId, userId, allowed });
+  if (result === 'ok') {
+    revalidatePath('/dashboard', 'layout');
+    return {};
+  }
+  return { error: result === 'not-viewer' ? 'notViewer' : result };
 }
 
 // ─── Create invite ─────────────────────────────────────────────────────────────

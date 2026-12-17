@@ -159,6 +159,15 @@ export const householdMembers = pgTable(
     role: householdRoleEnum('role').notNull(),
     invitedAt: timestamp('invited_at', { withTimezone: true }).notNull().defaultNow(),
     joinedAt: timestamp('joined_at', { withTimezone: true }),
+    /**
+     * Secciones del hogar que este miembro NO puede abrir. Sólo cuenta mientras
+     * su rol es `viewer`: propietarios y admins lo ven todo. Lista de bloqueos,
+     * no de permisos, para que una sección nueva aparezca sin migrar a nadie.
+     */
+    deniedSections: text('denied_sections')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
   },
   (t) => [
     primaryKey({ columns: [t.householdId, t.userId] }),

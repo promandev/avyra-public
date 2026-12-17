@@ -59,7 +59,6 @@
     "loginFailed": "Impossible de se connecter. Veuillez réessayer.",
     "loginFailedCredentials": "Impossible de se connecter. Vérifiez vos identifiants et réessayez.",
     "wrongCredentials": "Email ou mot de passe incorrect.",
-    "sessionAs": "Connecté en tant que",
     "logout": "Se déconnecter"
   },
   "members": {
@@ -244,7 +243,11 @@
     "shopping": "Courses",
     "vault": "Coffre-fort",
     "system": "Système",
-    "finance": "Finances"
+    "finance": "Finances",
+    "private": "Privé",
+    "account": "Compte",
+    "myAccount": "Mon compte",
+    "language": "Langue"
   },
   "settings": {
     "title": "Paramètres du foyer",
@@ -1763,6 +1766,21 @@
       "prize": "Récompense",
       "prizeHint": "La semaine commence le lundi et le compte repart à zéro.",
       "prizePlaceholder": "Film du vendredi"
+    }
+  },
+  "sections": {
+    "button": "Sections",
+    "title": "Sections de {name}",
+    "summaryAll": "Toutes les sections",
+    "summarySome": "{count} sur {total} sections",
+    "note": "Choisissez ce que cet utilisateur en lecture seule peut ouvrir. Les propriétaires et administrateurs voient toujours tout, et ce réglage ne s'applique plus si vous changez son rôle.",
+    "groupHome": "Maison",
+    "noneWarning": "Sans aucune section, il ne verra que l'accueil avec la météo.",
+    "errors": {
+      "notAuthenticated": "Votre session a expiré. Reconnectez-vous.",
+      "invalid": "La sélection n'a pas pu être lue. Réessayez.",
+      "forbidden": "Seul le propriétaire du foyer peut modifier ceci.",
+      "notViewer": "Ce membre n'est plus en lecture seule."
     }
   }
 }

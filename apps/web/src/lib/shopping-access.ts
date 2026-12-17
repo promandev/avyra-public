@@ -2,17 +2,20 @@ import 'server-only';
 
 import { auth } from './auth';
 import { getActiveHouseholdId, getActiveHouseholdRole } from './household';
+import { isSectionDenied } from './section-access';
 
 /**
  * Puerta de la sección Lista de la compra: cualquier miembro de un hogar, sea
- * cual sea su rol, como la impresora. Devuelve la sesión o `null`.
+ * cual sea su rol, como la impresora, salvo que el propietario se la haya
+ * bloqueado a un usuario de solo lectura. Devuelve la sesión o `null`.
  *
  * La usan el layout y las rutas de `/api/shopping`: ocultar el enlace no protege nada.
  */
 export async function getShoppingSession() {
   const session = await auth();
   if (!session?.user?.id) return null;
-  return (await getActiveHouseholdRole(session.user.id)) ? session : null;
+  if (!(await getActiveHouseholdRole(session.user.id))) return null;
+  return (await isSectionDenied('shopping')) ? null : session;
 }
 
 /**
@@ -27,5 +30,6 @@ export async function getShoppingAccess() {
     getActiveHouseholdRole(session.user.id),
   ]);
   if (!householdId || !role) return null;
+  if (await isSectionDenied('shopping')) return null;
   return { session, householdId, canManage: role === 'owner' || role === 'admin' };
 }

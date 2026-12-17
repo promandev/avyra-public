@@ -11,11 +11,11 @@ import {
   House,
   Flame,
   Lightbulb,
-  LogOut,
   Menu,
   Printer,
   Server,
   Settings,
+  ShieldCheck,
   ShoppingCart,
   Snowflake,
   Tv,
@@ -26,9 +26,11 @@ import {
 } from 'lucide-react';
 import type { Route } from 'next';
 import { useTranslations } from 'next-intl';
+import type { HouseholdRole } from '@pradomotica/db';
 
 import { ThemeToggle } from '@/components/theme-toggle';
-import { LocaleSwitcher } from '@/components/locale-switcher';
+import type { HouseholdSection } from '@/lib/household-sections';
+import { AccountMenu } from './account-menu';
 import { HouseholdSwitcher } from './household-switcher';
 import { AvyraLogo } from '@/components/avyra-logo';
 import { VacuumIcon } from '@/components/vacuum-icon';
@@ -46,6 +48,11 @@ type NavItem = {
   pulseKey?: PulseKey;
   /** Sólo visible para el super admin de la plataforma. */
   superAdminOnly?: boolean;
+  /**
+   * Sección del hogar que abre. Si el propietario la ha bloqueado para este
+   * usuario de solo lectura, la entrada no se pinta (el servidor da 404).
+   */
+  section?: HouseholdSection;
 };
 
 /** Sección plegable: agrupa enlaces relacionados para que el menú escale. */
@@ -66,49 +73,52 @@ const domoticsGroup: NavGroup = {
   labelKey: 'domotics',
   icon: House,
   items: [
-    { href: '/dashboard/cameras', labelKey: 'cameras', icon: Camera, enabled: true },
-    { href: '/dashboard/lights', labelKey: 'lights', icon: Lightbulb, enabled: true, pulseKey: 'lights' },
-    { href: '/dashboard/heating', labelKey: 'heating', icon: Flame, enabled: true, pulseKey: 'heating' },
-    { href: '/dashboard/ac', labelKey: 'ac', icon: Snowflake, enabled: true, pulseKey: 'cooling' },
-    { href: '/dashboard/vacuum', labelKey: 'vacuum', icon: VacuumIcon, enabled: true },
-    { href: '/dashboard/litter', labelKey: 'litter', icon: Cat, enabled: true },
+    { href: '/dashboard/cameras', labelKey: 'cameras', icon: Camera, enabled: true, section: 'cameras' },
+    {
+      href: '/dashboard/lights',
+      labelKey: 'lights',
+      icon: Lightbulb,
+      enabled: true,
+      pulseKey: 'lights',
+      section: 'lights',
+    },
+    {
+      href: '/dashboard/heating',
+      labelKey: 'heating',
+      icon: Flame,
+      enabled: true,
+      pulseKey: 'heating',
+      section: 'heating',
+    },
+    { href: '/dashboard/ac', labelKey: 'ac', icon: Snowflake, enabled: true, pulseKey: 'cooling', section: 'ac' },
+    { href: '/dashboard/vacuum', labelKey: 'vacuum', icon: VacuumIcon, enabled: true, section: 'vacuum' },
+    { href: '/dashboard/litter', labelKey: 'litter', icon: Cat, enabled: true, section: 'litter' },
+  ],
+};
+
+/**
+ * Secciones de la plataforma, no de ningún hogar: sólo las ve el super admin.
+ * Las nuevas de este tipo van aquí, no sueltas en el menú.
+ */
+const privateGroup: NavGroup = {
+  id: 'private',
+  labelKey: 'private',
+  icon: ShieldCheck,
+  items: [
+    { href: '/dashboard/finance', labelKey: 'finance', icon: Wallet, enabled: true, superAdminOnly: true },
+    { href: '/dashboard/streaming', labelKey: 'streaming', icon: Tv, enabled: true, superAdminOnly: true },
+    { href: '/dashboard/system', labelKey: 'system', icon: Server, enabled: true, superAdminOnly: true },
+    { href: '/dashboard/vault', labelKey: 'vault', icon: Vault, enabled: true, superAdminOnly: true },
   ],
 };
 
 /** Menú principal. Las secciones nuevas del hogar se añaden aquí, sueltas o en un grupo. */
 const primaryNav: NavEntry[] = [
   domoticsGroup,
-  { href: '/dashboard/family', labelKey: 'family', icon: CalendarHeart, enabled: true },
-  { href: '/dashboard/printer', labelKey: 'printer', icon: Printer, enabled: true },
-  { href: '/dashboard/shopping', labelKey: 'shopping', icon: ShoppingCart, enabled: true },
-  {
-    href: '/dashboard/finance',
-    labelKey: 'finance',
-    icon: Wallet,
-    enabled: true,
-    superAdminOnly: true,
-  },
-  {
-    href: '/dashboard/streaming',
-    labelKey: 'streaming',
-    icon: Tv,
-    enabled: true,
-    superAdminOnly: true,
-  },
-  {
-    href: '/dashboard/system',
-    labelKey: 'system',
-    icon: Server,
-    enabled: true,
-    superAdminOnly: true,
-  },
-  {
-    href: '/dashboard/vault',
-    labelKey: 'vault',
-    icon: Vault,
-    enabled: true,
-    superAdminOnly: true,
-  },
+  { href: '/dashboard/family', labelKey: 'family', icon: CalendarHeart, enabled: true, section: 'family' },
+  { href: '/dashboard/printer', labelKey: 'printer', icon: Printer, enabled: true, section: 'printer' },
+  { href: '/dashboard/shopping', labelKey: 'shopping', icon: ShoppingCart, enabled: true, section: 'shopping' },
+  privateGroup,
 ];
 
 /**
@@ -131,12 +141,16 @@ type Household = { id: string; name: string; role: string };
 
 interface DashboardNavProps {
   email: string;
+  /** Nombre visible de la cuenta; vacío si no tiene. */
+  name: string;
   logoutAction: () => Promise<void>;
   households: Household[];
   activeHouseholdId: string;
   switchHouseholdAction: (id: string) => Promise<void>;
   version: string;
   isSuperAdmin: boolean;
+  /** Secciones del hogar activo que este usuario puede abrir. */
+  allowedSections: HouseholdSection[];
   pulse?: HomePulse;
 }
 
@@ -144,6 +158,7 @@ function NavLinks({
   items,
   onClose,
   isSuperAdmin,
+  allowed,
   pulse,
   stagger = true,
   compact = false,
@@ -151,14 +166,16 @@ function NavLinks({
   items: NavEntry[];
   onClose?: () => void;
   isSuperAdmin: boolean;
+  allowed: ReadonlySet<HouseholdSection>;
   pulse: HomePulse;
   stagger?: boolean;
   /** Variante reducida para el bloque de administración del pie. */
   compact?: boolean;
 }) {
-  // Ocultar el enlace es sólo cosmético: la ruta y su API comprueban el rol
-  // por su cuenta en el servidor.
-  const isVisible = (item: NavItem) => !item.superAdminOnly || isSuperAdmin;
+  // Ocultar el enlace es sólo cosmético: la ruta y su API comprueban el rol y
+  // las secciones bloqueadas por su cuenta en el servidor.
+  const isVisible = (item: NavItem) =>
+    (!item.superAdminOnly || isSuperAdmin) && (!item.section || allowed.has(item.section));
 
   return (
     <nav className={`space-y-1 ${stagger ? 'stagger-nav' : ''}`}>
@@ -330,37 +347,24 @@ function NavLink({
   );
 }
 
-function UserSection({ email, logoutAction }: { email: string; logoutAction: () => Promise<void> }) {
-  const t = useTranslations('auth');
-
-  return (
-    <div className="border-t border-border/60 pt-4 text-sm">
-      <p className="text-xs text-muted-foreground">{t('sessionAs')}</p>
-      <p className="truncate text-foreground">{email}</p>
-      <form action={logoutAction}>
-        <button
-          type="submit"
-          className="mt-3 flex items-center gap-2 text-xs text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <LogOut className="size-3.5" /> {t('logout')}
-        </button>
-      </form>
-    </div>
-  );
-}
-
 export function DashboardNav({
   email,
+  name,
   logoutAction,
   households,
   activeHouseholdId,
   switchHouseholdAction,
   version,
   isSuperAdmin,
+  allowedSections,
   pulse = EMPTY_PULSE,
 }: DashboardNavProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const tn = useTranslations('nav');
+  const allowed = new Set(allowedSections);
+  const rawRole = households.find((h) => h.id === activeHouseholdId)?.role;
+  const activeRole: HouseholdRole | null =
+    rawRole === 'owner' || rawRole === 'admin' || rawRole === 'viewer' ? rawRole : null;
 
   const switcher = (
     <HouseholdSwitcher
@@ -370,19 +374,25 @@ export function DashboardNav({
     />
   );
 
-  /** Pie común a la barra y al cajón: administración, idioma y sesión. */
+  /** Pie común a la barra y al cajón: administración del hogar y ficha de cuenta. */
   const footer = (onClose?: () => void) => (
     <div className="relative mt-auto space-y-4 pt-8">
       <NavLinks
         items={secondaryNav}
         onClose={onClose}
         isSuperAdmin={isSuperAdmin}
+        allowed={allowed}
         pulse={pulse}
         stagger={false}
         compact
       />
-      <LocaleSwitcher />
-      <UserSection email={email} logoutAction={logoutAction} />
+      <AccountMenu
+        name={name}
+        email={email}
+        role={activeRole}
+        logoutAction={logoutAction}
+        onNavigate={onClose}
+      />
       <p className="select-none text-[10px] text-muted-foreground/50">v{version}</p>
     </div>
   );
@@ -409,7 +419,7 @@ export function DashboardNav({
         <div className="relative mb-6">{switcher}</div>
 
         <div className="relative">
-          <NavLinks items={primaryNav} isSuperAdmin={isSuperAdmin} pulse={pulse} />
+          <NavLinks items={primaryNav} isSuperAdmin={isSuperAdmin} allowed={allowed} pulse={pulse} />
         </div>
 
         {footer()}
@@ -478,6 +488,7 @@ export function DashboardNav({
                 items={primaryNav}
                 onClose={() => setDrawerOpen(false)}
                 isSuperAdmin={isSuperAdmin}
+                allowed={allowed}
                 pulse={pulse}
               />
             </div>

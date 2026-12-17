@@ -12,6 +12,7 @@ import { callHaService, getRawEntityState, HaServiceError } from '@/lib/ha';
 import { suppressDeviceAlerts } from '@/lib/device-alerts';
 import { syncScheduleAutomations } from '@/lib/thermostat-schedules';
 import { getDb, devices, thermostats } from '@pradomotica/db';
+import { isSectionDenied, sectionForbiddenMessage } from '@/lib/section-access';
 
 const schema = z.object({
   name: z.string().min(1).max(80),
@@ -33,6 +34,7 @@ export async function addThermostat(
   _prev: AddThermostatState,
   formData: FormData,
 ): Promise<AddThermostatState> {
+  if (await isSectionDenied('heating')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const session = await auth();
   if (!session?.user?.id) return { error: tc('notAuthenticated') };
@@ -83,6 +85,7 @@ export async function addThermostat(
 }
 
 export async function deleteThermostat(deviceId: string): Promise<void> {
+  if (await isSectionDenied('heating')) return;
   const session = await auth();
   if (!session?.user?.id) return;
 
@@ -117,6 +120,7 @@ export async function editThermostat(
   _prev: EditThermostatState,
   formData: FormData,
 ): Promise<EditThermostatState> {
+  if (await isSectionDenied('heating')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const th = await getTranslations('heating');
   const session = await auth();
@@ -210,6 +214,7 @@ export async function setThermostatPower(
   deviceId: string,
   on: boolean,
 ): Promise<ThermostatActionResult> {
+  if (await isSectionDenied('heating')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const th = await getTranslations('heating');
   const session = await auth();
@@ -268,6 +273,7 @@ export async function setThermostatTargetTemperature(
   deviceId: string,
   targetTemperature: number,
 ): Promise<ThermostatActionResult> {
+  if (await isSectionDenied('heating')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const th = await getTranslations('heating');
   const session = await auth();

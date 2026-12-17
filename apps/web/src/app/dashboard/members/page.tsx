@@ -31,6 +31,7 @@ export default async function MembersPage() {
         householdId={data.householdId}
         currentUserId={data.currentUserId}
         currentRole={data.currentRole}
+        canConfigureSections={data.canConfigureSections}
         members={data.members}
         invites={data.invites}
       />

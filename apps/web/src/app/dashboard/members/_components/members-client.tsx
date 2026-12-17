@@ -5,7 +5,8 @@ import { Copy, Check, UserMinus, Trash2, Loader2, UserPlus } from 'lucide-react'
 import { useTranslations } from 'next-intl';
 import type { HouseholdRole } from '@pradomotica/db';
 
-import { createInvite, revokeInvite, removeMember, type InviteState } from '../actions';
+import { ViewerSectionsButton, ViewerSectionsSummary } from '../../_components/viewer-sections';
+import { createInvite, revokeInvite, removeMember, setViewerSections, type InviteState } from '../actions';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -15,6 +16,8 @@ type Member = {
   joinedAt: Date | null;
   email: string;
   displayName: string | null;
+  /** Secciones bloqueadas; vacío si quien mira no puede configurarlas. */
+  deniedSections: string[];
 };
 
 type Invite = {
@@ -29,6 +32,8 @@ interface Props {
   householdId: string;
   currentUserId: string;
   currentRole: HouseholdRole;
+  /** Propietario de este hogar o super admin: decide las secciones de los viewers. */
+  canConfigureSections: boolean;
   members: Member[];
   invites: Invite[];
 }
@@ -77,8 +82,10 @@ function CopyButton({ text }: { text: string }) {
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export function MembersClient({
+  householdId,
   currentUserId,
   currentRole,
+  canConfigureSections,
   members,
   invites,
 }: Props) {
@@ -130,8 +137,20 @@ export function MembersClient({
                 {m.displayName && (
                   <p className="truncate text-xs text-muted-foreground">{m.email}</p>
                 )}
+                {canConfigureSections && m.role === 'viewer' && (
+                  <p className="truncate text-xs text-muted-foreground">
+                    <ViewerSectionsSummary denied={m.deniedSections} />
+                  </p>
+                )}
               </div>
               <RoleBadge role={m.role} />
+              {canConfigureSections && m.role === 'viewer' && (
+                <ViewerSectionsButton
+                  memberName={m.displayName ?? m.email}
+                  denied={m.deniedSections}
+                  save={(allowed) => setViewerSections(householdId, m.userId, allowed)}
+                />
+              )}
               {canManage && m.userId !== currentUserId && m.role !== 'owner' && (
                 <button
                   type="button"

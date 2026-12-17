@@ -15,6 +15,7 @@ import {
 } from '@/lib/ha';
 import { suppressDeviceAlerts } from '@/lib/device-alerts';
 import { HA_DAYS, scheduleAutomationConfig } from '@/lib/thermostat-schedules';
+import { isSectionDenied, sectionForbiddenMessage } from '@/lib/section-access';
 
 export interface Schedule {
   id: string;
@@ -56,6 +57,7 @@ async function getAuthorizedDevice(deviceId: string, userId: string) {
 export async function getSchedules(
   deviceId: string,
 ): Promise<{ schedules: Schedule[]; error?: string }> {
+  if (await isSectionDenied('heating')) return { schedules: [], error: await sectionForbiddenMessage() };
   const session = await auth();
   if (!session?.user?.id) return { schedules: [] };
 
@@ -151,6 +153,7 @@ export async function deleteHaOnlySchedule(
   deviceId: string,
   automationId: string,
 ): Promise<{ error?: string }> {
+  if (await isSectionDenied('heating')) return { error: await sectionForbiddenMessage() };
   const session = await auth();
   if (!session?.user?.id) return { error: 'Unauthorized' };
 
@@ -184,6 +187,7 @@ export async function addSchedule(
   deviceId: string,
   input: { daysOfWeek: number[]; startTime: string; temperature: number | null; hvacMode: string },
 ): Promise<{ error?: string; schedule?: Schedule }> {
+  if (await isSectionDenied('heating')) return { error: await sectionForbiddenMessage() };
   const session = await auth();
   if (!session?.user?.id) return { error: 'Unauthorized' };
 
@@ -259,6 +263,7 @@ export async function addSchedule(
 export async function deleteSchedule(
   scheduleId: string,
 ): Promise<{ error?: string }> {
+  if (await isSectionDenied('heating')) return { error: await sectionForbiddenMessage() };
   const session = await auth();
   if (!session?.user?.id) return { error: 'Unauthorized' };
 
@@ -307,6 +312,7 @@ export interface ClearSchedulesResult {
  * propio aparato, lo pasa a modo manual.
  */
 export async function clearAllSchedules(deviceId: string): Promise<ClearSchedulesResult> {
+  if (await isSectionDenied('heating')) return { error: await sectionForbiddenMessage() };
   const session = await auth();
   if (!session?.user?.id) return { error: 'Unauthorized' };
 

@@ -5,6 +5,8 @@ import { and, eq } from 'drizzle-orm';
 import { getDb, devicePushPrefs, pushSubscriptions, users } from '@pradomotica/db';
 import { env } from './env';
 import { devicePushDefault, type PushCategory } from './push-categories';
+import { receivesHouseholdPush } from './household-sections';
+import { SUPER_ADMIN_EMAIL } from './super-admin-email';
 
 export type { PushCategory };
 
@@ -139,7 +141,9 @@ export async function sendPushToUser(
 }
 
 /**
- * Envía una notificación push a TODOS los miembros de un household.
+ * Envía una notificación push a los miembros de un household. Se salta a los
+ * usuarios de solo lectura que tengan bloqueada la sección de esa categoría:
+ * si no pueden abrir Cámaras, tampoco se enteran por push de lo que ven.
  */
 export async function sendPushToHousehold(
   householdId: string,
@@ -151,9 +155,23 @@ export async function sendPushToHousehold(
   const { householdMembers } = await import('@pradomotica/db');
 
   const members = await db
-    .select({ userId: householdMembers.userId })
+    .select({
+      userId: householdMembers.userId,
+      role: householdMembers.role,
+      denied: householdMembers.deniedSections,
+      email: users.email,
+      isAdmin: users.isAdmin,
+    })
     .from(householdMembers)
+    .innerJoin(users, eq(users.id, householdMembers.userId))
     .where(eq(householdMembers.householdId, householdId));
 
-  await Promise.allSettled(members.map((m) => sendPushToUser(m.userId, payload, category, deviceId)));
+  const recipients = members.filter((m) =>
+    receivesHouseholdPush(
+      { role: m.role, denied: m.denied, superAdmin: m.isAdmin || m.email.toLowerCase() === SUPER_ADMIN_EMAIL },
+      category,
+    ),
+  );
+
+  await Promise.allSettled(recipients.map((m) => sendPushToUser(m.userId, payload, category, deviceId)));
 }

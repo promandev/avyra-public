@@ -183,6 +183,13 @@
       "when": 1797210000000,
       "tag": "0025_kiosk_quick_add",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797260000000,
+      "tag": "0026_viewer_section_access",
+      "breakpoints": true
     }
   ]
 }

@@ -253,8 +253,3 @@ export function pulseFromOverview(overview: HouseOverview): HomePulse {
     anyActive: lightsOn > 0 || heatingOn > 0 || coolingOn > 0,
   };
 }
-
-/** Recuentos del hogar activo: fondo ambiental y puntos del menú. */
-export const getHomePulse = cache(async (householdId: string | null): Promise<HomePulse> => {
-  return pulseFromOverview(await getHouseOverview(householdId));
-});

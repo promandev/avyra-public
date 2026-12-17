@@ -27,10 +27,12 @@ import {
   adminRemoveMember,
   adminUpdateMemberRole,
   adminSetUserPushEnabled,
+  adminSetViewerSections,
   type AdminHousehold,
   type AdminUser,
   type AdminActionResult,
 } from '../admin-actions';
+import { ViewerSectionsButton } from '../../_components/viewer-sections';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -234,6 +236,14 @@ function MemberRow({
           {rolePending ? <Loader2 className="size-3 animate-spin" /> : <Save className="size-3" />}
         </button>
       </form>
+
+      {member.role === 'viewer' && (
+        <ViewerSectionsButton
+          memberName={member.displayName ?? member.email}
+          denied={member.deniedSections}
+          save={(allowed) => adminSetViewerSections(householdId, member.userId, allowed)}
+        />
+      )}
 
       <button
         type="button"

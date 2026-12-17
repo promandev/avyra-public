@@ -5,6 +5,9 @@ import { getTranslations } from 'next-intl/server';
 import { auth } from '@/lib/auth';
 import { getActiveHouseholdId } from '@/lib/household';
 import { getHouseOverview } from '@/lib/home-pulse';
+import { filterOverview } from '@/lib/home-overview-filter';
+import { HOUSEHOLD_SECTIONS } from '@/lib/household-sections';
+import { getSectionAccess } from '@/lib/section-access';
 import { getWeatherForLocation } from '@/lib/weather';
 import { getDb, households } from '@pradomotica/db';
 import { HomeView } from './_components/home/home-view';
@@ -48,8 +51,13 @@ export default async function DashboardPage() {
     address = hh?.address ?? null;
   }
 
-  // Misma lectura que el layout (fondo y menú): `cache` evita repetirla.
-  const overview = await getHouseOverview(activeId);
+  // Misma lectura que el layout (fondo y menú): `cache` evita repetirla. Sin
+  // los grupos de las secciones que el propietario haya bloqueado a quien mira.
+  const [fullOverview, sectionAccess] = await Promise.all([
+    getHouseOverview(activeId),
+    getSectionAccess(),
+  ]);
+  const overview = filterOverview(fullOverview, sectionAccess?.allowed ?? new Set(HOUSEHOLD_SECTIONS));
 
   return (
     <HomeView name={session?.user.name ?? session?.user.email ?? ''} overview={overview}>

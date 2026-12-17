@@ -11,6 +11,7 @@ import { getActiveHouseholdId, requireRole } from '@/lib/household';
 import { callHaService } from '@/lib/ha';
 import { suppressDeviceAlerts } from '@/lib/device-alerts';
 import { getDb, devices, lights } from '@pradomotica/db';
+import { isSectionDenied, sectionForbiddenMessage } from '@/lib/section-access';
 
 const schema = z.object({
   name: z.string().min(1).max(80),
@@ -31,6 +32,7 @@ export async function addLight(
   _prev: AddLightState,
   formData: FormData,
 ): Promise<AddLightState> {
+  if (await isSectionDenied('lights')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const session = await auth();
   if (!session?.user?.id) return { error: tc('notAuthenticated') };
@@ -79,6 +81,7 @@ export async function addLight(
 }
 
 export async function deleteLight(deviceId: string): Promise<void> {
+  if (await isSectionDenied('lights')) return;
   const session = await auth();
   if (!session?.user?.id) return;
 
@@ -112,6 +115,7 @@ export async function editLight(
   _prev: EditLightState,
   formData: FormData,
 ): Promise<EditLightState> {
+  if (await isSectionDenied('lights')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const session = await auth();
   if (!session?.user?.id) return { error: tc('notAuthenticated') };
@@ -152,6 +156,7 @@ export async function editLight(
 export type ToggleLightResult = { error?: string };
 
 export async function toggleLight(deviceId: string): Promise<ToggleLightResult> {
+  if (await isSectionDenied('lights')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const session = await auth();
   if (!session?.user?.id) return { error: tc('notAuthenticated') };

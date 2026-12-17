@@ -11,6 +11,7 @@ import { getActiveHouseholdId, requireRole } from '@/lib/household';
 import { callHaService, getRawEntityState } from '@/lib/ha';
 import { suppressDeviceAlerts } from '@/lib/device-alerts';
 import { getDb, devices, acUnits } from '@pradomotica/db';
+import { isSectionDenied, sectionForbiddenMessage } from '@/lib/section-access';
 
 const schema = z.object({
   name: z.string().min(1).max(80),
@@ -31,6 +32,7 @@ export async function addAc(
   _prev: AddAcState,
   formData: FormData,
 ): Promise<AddAcState> {
+  if (await isSectionDenied('ac')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const session = await auth();
   if (!session?.user?.id) return { error: tc('notAuthenticated') };
@@ -79,6 +81,7 @@ export async function addAc(
 }
 
 export async function deleteAc(deviceId: string): Promise<void> {
+  if (await isSectionDenied('ac')) return;
   const session = await auth();
   if (!session?.user?.id) return;
 
@@ -112,6 +115,7 @@ export async function editAc(
   _prev: EditAcState,
   formData: FormData,
 ): Promise<EditAcState> {
+  if (await isSectionDenied('ac')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const session = await auth();
   if (!session?.user?.id) return { error: tc('notAuthenticated') };
@@ -189,6 +193,7 @@ async function getAcEntity(
 }
 
 export async function toggleAc(deviceId: string): Promise<AcActionResult> {
+  if (await isSectionDenied('ac')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const ta = await getTranslations('ac');
   const session = await auth();
@@ -244,6 +249,7 @@ export async function setAcTargetTemperature(
   deviceId: string,
   targetTemperature: number,
 ): Promise<AcActionResult> {
+  if (await isSectionDenied('ac')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const ta = await getTranslations('ac');
   const session = await auth();
@@ -281,6 +287,7 @@ export async function setAcFanMode(
   deviceId: string,
   fanMode: string,
 ): Promise<AcActionResult> {
+  if (await isSectionDenied('ac')) return { error: await sectionForbiddenMessage() };
   const tc = await getTranslations('common');
   const ta = await getTranslations('ac');
   const session = await auth();
