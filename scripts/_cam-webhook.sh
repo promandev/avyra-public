@@ -20,7 +20,11 @@ if [ ! -f "$TIMESTAMP_FILE" ]; then
 fi
 
 # Find any event .mp4 file newer than our last-run timestamp
-FOUND=$(/tmp/sd/yi-hack/bin/busybox find "$RECORD_DIR" -name "E*.mp4" -newer "$TIMESTAMP_FILE" 2>/dev/null)
+# Only the current and previous hour folders: walking the whole SD took 41 s of every
+# minute on these cameras and starved the live stream. Folder names sort by time.
+PREV=""; LAST=""
+for d in "$RECORD_DIR"/*H; do PREV="$LAST"; LAST="$d"; done
+FOUND=$(/tmp/sd/yi-hack/bin/busybox find "$PREV" "$LAST" -name "E*.mp4" -newer "$TIMESTAMP_FILE" 2>/dev/null)
 
 if [ -n "$FOUND" ]; then
     # Update timestamp BEFORE calling webhook to avoid duplicate triggers

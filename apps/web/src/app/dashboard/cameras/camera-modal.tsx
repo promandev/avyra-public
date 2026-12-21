@@ -460,6 +460,8 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
     return todayStr();
   });
   const autoPlayedRef = useRef(false);
+  /** Avisos pendientes de la grabación en curso; se descartan al cambiar o cerrar. */
+  const segmentListenersRef = useRef<AbortController | null>(null);
   const [playingSegment, setPlayingSegment] = useState<RecordingSegment | null>(null);
   const [playingIndex, setPlayingIndex] = useState(-1);
 
@@ -517,7 +519,19 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
   // sonido (cualquier setState —p.ej. el reloj de reproducción— re-muteaba).
   const attachVideoRef = useCallback((el: HTMLVideoElement | null) => {
     (videoRef as React.MutableRefObject<HTMLVideoElement | null>).current = el;
-    if (el) el.muted = true; // arrancar muted para permitir autoplay (solo al montar)
+    if (!el) return;
+    el.muted = true; // arrancar muted para permitir autoplay (solo al montar)
+    // Cerrar la ventana tiene que callar el vídeo. Se hace aquí porque al
+    // desmontar React suelta la referencia antes de las limpiezas de los
+    // efectos, y un <video> fuera de la página puede seguir sonando (iPhone).
+    return () => {
+      segmentListenersRef.current?.abort();
+      el.pause();
+      el.srcObject = null;
+      el.removeAttribute('src');
+      el.load();
+      (videoRef as React.MutableRefObject<HTMLVideoElement | null>).current = null;
+    };
   }, []);
 
   const sendTabletCommand = useCallback(async (action: 'start' | 'stop') => {
@@ -1074,6 +1088,13 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
       closePC();
       closeHlsBuffer();
       setIsLive(false);
+      // La grabación anterior se para antes de cargar la nueva, y sus avisos
+      // pendientes (canplay, cálculo de duración) no deben actuar sobre esta.
+      segmentListenersRef.current?.abort();
+      const listeners = new AbortController();
+      segmentListenersRef.current = listeners;
+      const { signal } = listeners;
+      video.pause();
       setPlayingSegment(seg);
       setPlayingIndex(index ?? segments.indexOf(seg));
       setStreamError(null);
@@ -1109,21 +1130,22 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
         };
         const onSeeked = () => { if (Number.isFinite(video.duration)) reset(); };
         const timer = setTimeout(reset, 3000);
-        video.addEventListener('seeked', onSeeked);
-        video.addEventListener('durationchange', onSeeked);
+        signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
+        video.addEventListener('seeked', onSeeked, { signal });
+        video.addEventListener('durationchange', onSeeked, { signal });
         try {
           video.currentTime = 1e7;
         } catch {
           reset();
         }
-      }, { once: true });
+      }, { once: true, signal });
       video.addEventListener('canplay', () => {
         setStreamReady(true);
         video.play().catch(() => undefined);
-      }, { once: true });
+      }, { once: true, signal });
       video.addEventListener('error', () =>
         setStreamError(tRef.current('loadFragmentError')),
-        { once: true },
+        { once: true, signal },
       );
     },
     [closePC, closeHlsBuffer, segments, reportLiveAbandon],
@@ -1147,6 +1169,7 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
   }, [isLive, playingIndex, segments, playSegment]);
 
   const backToLive = useCallback(() => {
+    segmentListenersRef.current?.abort();
     const video = videoRef.current;
     if (video) {
       video.pause();
