@@ -28,7 +28,8 @@ from datetime import datetime, timezone
 from urllib.parse import urlencode, urljoin, urlsplit
 
 COOKIES_PATH = os.environ.get("MINER_COOKIES", "/miner-data/cookies.jar")
-PORT = int(os.environ.get("PORT", "8090"))
+# No `PORT`: la imagen del minero ya la define con el suyo.
+PORT = int(os.environ.get("WATCHER_PORT", "8090"))
 
 # El token que guarda el minero se emitió para la app de Android.
 ANDROID_CLIENT_ID = "kd1unb4b3q4t58fwlpcbzcbnm76a8fp"
