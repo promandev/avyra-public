@@ -13,6 +13,7 @@ import {
   bigint,
   boolean,
   check,
+  customType,
   date,
   index,
   integer,
@@ -1132,6 +1133,136 @@ export const familyPushLog = pgTable(
   (t) => [primaryKey({ columns: [t.householdId, t.key] })],
 );
 
+// ---------- Currículum ---------------------------------------------------
+
+/*
+ * Sección Currículum (solo el super admin): el banco de experiencia versionado,
+ * las ofertas con su selección y sus PDF, y los tokens del kit local. Todo va
+ * por usuario, no por hogar.
+ */
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType() {
+    return 'bytea';
+  },
+});
+
+export const cvBankVersions = pgTable(
+  'cv_bank_versions',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    /** El texto tal cual se guardó: el PC recibe exactamente este fichero. */
+    raw: text('raw').notNull(),
+    content: jsonb('content').notNull(),
+    /** sha256 del JSON canónico (claves ordenadas, sin espacios). */
+    hash: text('hash').notNull(),
+    source: text('source', { enum: ['app', 'pc', 'import'] }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('cv_bank_versions_user_version_uniq').on(t.userId, t.version),
+    check('cv_bank_versions_source_chk', sql`${t.source} IN ('app', 'pc', 'import')`),
+  ],
+);
+
+export const CV_POSTING_STATUSES = ['queued', 'selecting', 'rendering', 'ready', 'failed'] as const;
+export type CvPostingStatus = (typeof CV_POSTING_STATUSES)[number];
+
+export const cvPostings = pgTable(
+  'cv_postings',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    slug: text('slug').notNull(),
+    kind: text('kind', { enum: ['posting', 'general'] }).notNull().default('posting'),
+    source: text('source', { enum: ['app', 'bookmarklet', 'import'] }).notNull().default('app'),
+    title: text('title'),
+    company: text('company'),
+    location: text('location'),
+    url: text('url'),
+    postingText: text('posting_text'),
+    langChoice: text('lang_choice', { enum: ['auto', 'en', 'es'] }).notNull().default('auto'),
+    lang: text('lang', { enum: ['en', 'es'] }),
+    status: text('status', { enum: CV_POSTING_STATUSES }).notNull().default('queued'),
+    errorCode: text('error_code'),
+    errorDetail: text('error_detail'),
+    selection: jsonb('selection'),
+    headlineBase: text('headline_base'),
+    summaryBase: text('summary_base'),
+    bankVersion: integer('bank_version'),
+    approach: text('approach'),
+    gaps: jsonb('gaps').$type<string[]>(),
+    editorialWarnings: jsonb('editorial_warnings').$type<string[]>(),
+    letterRequested: boolean('letter_requested').notNull().default(false),
+    letterText: text('letter_text'),
+    queuedAt: timestamp('queued_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('cv_postings_user_slug_uniq').on(t.userId, t.slug),
+    index('cv_postings_user_created_idx').on(t.userId, t.createdAt),
+    index('cv_postings_status_idx').on(t.status, t.queuedAt),
+    check('cv_postings_kind_chk', sql`${t.kind} IN ('posting', 'general')`),
+    check('cv_postings_source_chk', sql`${t.source} IN ('app', 'bookmarklet', 'import')`),
+    check('cv_postings_lang_choice_chk', sql`${t.langChoice} IN ('auto', 'en', 'es')`),
+    check(
+      'cv_postings_status_chk',
+      sql`${t.status} IN ('queued', 'selecting', 'rendering', 'ready', 'failed')`,
+    ),
+  ],
+);
+
+export const CV_FILE_KINDS = ['cv_pdf', 'cv_tex', 'letter_pdf', 'letter_tex', 'attachment'] as const;
+export type CvFileKind = (typeof CV_FILE_KINDS)[number];
+
+export const cvFiles = pgTable(
+  'cv_files',
+  {
+    id: text('id').primaryKey(),
+    postingId: text('posting_id')
+      .notNull()
+      .references(() => cvPostings.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: CV_FILE_KINDS }).notNull(),
+    fileName: text('file_name').notNull(),
+    mime: text('mime').notNull(),
+    bytes: bytea('bytes').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('cv_files_posting_idx').on(t.postingId),
+    check(
+      'cv_files_kind_chk',
+      sql`${t.kind} IN ('cv_pdf', 'cv_tex', 'letter_pdf', 'letter_tex', 'attachment')`,
+    ),
+  ],
+);
+
+export const cvApiTokens = pgTable(
+  'cv_api_tokens',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('cv_api_tokens_token_hash_uniq').on(t.tokenHash),
+    index('cv_api_tokens_user_idx').on(t.userId),
+  ],
+);
+
 // ---------- Type helpers -------------------------------------------------
 
 export type User = typeof users.$inferSelect;
@@ -1150,4 +1281,6 @@ export type FamilyCalendar = typeof familyCalendars.$inferSelect;
 export type FamilyTask = typeof familyTasks.$inferSelect;
 export type FamilyNote = typeof familyNotes.$inferSelect;
 export type KioskDevice = typeof kioskDevices.$inferSelect;
+export type CvPosting = typeof cvPostings.$inferSelect;
+export type CvBankVersion = typeof cvBankVersions.$inferSelect;
 export type Passkey = typeof passkeys.$inferSelect;

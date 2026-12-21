@@ -42,6 +42,9 @@ const schema = z.object({
   // (explorador de archivos y datos del exportador de SSH). Sin ella la
   // sección sólo enseña las métricas.
   PANEL_FILE_ROOT: z.string().optional(),
+  // Sidecar de la sección Currículum (Claude Code + tectonic). Sin ella la
+  // sección se muestra, pero generar y compilar dicen "no configurado".
+  CV_WORKER_URL: z.string().url().optional(),
 });
 
 // Durante el build de Docker (SKIP_ENV_VALIDATION=1) no hay vars disponibles.

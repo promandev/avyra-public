@@ -1,0 +1,143 @@
+%-------------------------------------------------------------------------------
+% Preámbulo fijo del CV. No contiene datos personales: el renderer añade
+% \begin{document}...\end{document} con el contenido de content-bank.json
+% + selection.json. Edítalo solo para cambiar el estilo visual.
+%
+% Diseño "bloques": Inter, un acento índigo, barra junto al nombre y títulos
+% de sección en pestañas de color.
+%
+% Reglas ATS que este estilo respeta (no romperlas al retocar):
+%   - Una sola columna y orden de lectura lineal: nada de minipages, columnas
+%     ni tablas de maquetación. Cada dato (puesto, empresa, fechas) es texto
+%     en la misma línea o en la siguiente, nunca en una celda aparte.
+%   - Sin iconos de fuente ni imágenes con texto (ver nota de fontawesome).
+%   - Las barras, pestañas, reglas y colores son solo gráficos: no llevan
+%     texto propio, el texto de la pestaña sigue siendo texto normal.
+%   - Skills como "Etiqueta: elementos" en el mismo párrafo, no en columnas
+%     alineadas (ver \skillgroup).
+%   - Comprobar siempre con `pdftotext -enc UTF-8 cv.pdf -` (y con -raw) que
+%     guiones, tildes y ligaduras salen como caracteres normales y que la
+%     cabecera sale en orden: nombre, titular, contacto.
+%-------------------------------------------------------------------------------
+\documentclass[10pt,a4paper]{article}
+
+% Fuente: Inter. Probadas en tectonic con pdftotext (12-2026):
+%   - Source Sans Pro: el guion se extrae como U+2011 (no separable) y un ATS
+%     no lo casa con "-" ("end-to-end", "real-time"). Descartada.
+%   - Lato: el guion sale como U+2010. Descartada por lo mismo. Source Serif
+%     Pro, igual.
+%   - Inter, IBM Plex Sans, Fira Sans, Roboto, Carlito, Montserrat, Spectral,
+%     TeX Gyre Heros: guion, tildes, ñ, comillas y ligaduras se extraen bien.
+% Ligatures=NoCommon evita que "fi"/"ffi" se extraigan como U+FB01/U+FB03.
+% Escala 0.86 porque Inter es ancha: con ella el CV en español (el más largo)
+% sigue cabiendo en 2 páginas.
+\usepackage{fontspec}
+\setmainfont{Inter}[Extension=.otf, UprightFont=*-Regular,
+  BoldFont=*-SemiBold, ItalicFont=*-Italic, BoldItalicFont=*-SemiBoldItalic,
+  FontFace={mb}{n}{*-Medium}, FontFace={eb}{n}{*-ExtraBold},
+  Scale=0.86, Ligatures=NoCommon]
+\renewcommand{\familydefault}{\rmdefault}
+\newcommand{\medium}{\fontseries{mb}\selectfont}
+\newcommand{\extrabold}{\fontseries{eb}\selectfont}
+\linespread{1.03}
+
+\usepackage[a4paper,top=1.3cm,bottom=1.3cm,left=1.55cm,right=1.55cm]{geometry}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{enumitem}
+% Nota: deliberadamente SIN fontawesome5. Sus glifos no llevan ToUnicode en
+% la salida de xdvipdfmx/tectonic, así que al extraer texto (justo lo que
+% hace un ATS) aparecen como caracteres basura delante del contacto. Mejor
+% una cabecera en texto plano, menos vistosa pero 100% segura para parsers.
+\usepackage[hidelinks]{hyperref}
+\usepackage{needspace}
+
+% Sin partición automática de palabras: al extraer texto, "geospa-tial"
+% llegaba al ATS como dos tokens y no casaba con la palabra clave.
+\usepackage[none]{hyphenat}
+% Y como no hay guionado, alineación a la izquierda en vez de justificado:
+% justificar sin guiones abría huecos enormes entre palabras. ragged2e (y no
+% \raggedright) porque su \rightskip es finito y los \hfill de las fechas
+% siguen empujando hasta el margen derecho.
+\usepackage{ragged2e}
+\AtBeginDocument{\RaggedRight}
+\sloppy
+
+% Nota: \pdfgentounicode es una primitiva de pdfTeX. Tectonic compila con el
+% motor XeTeX, que ya genera texto
+% copiable/parseable por ATS de forma nativa, así que no hace falta aquí.
+
+%----- Colours -----------------------------------------------------------------
+% Un solo acento (índigo). El contraste con blanco es alto (~7:1), también en
+% las pestañas de sección (texto blanco sobre índigo).
+\definecolor{accent}{HTML}{4338CA}
+\definecolor{ink}{HTML}{161A23}
+\definecolor{muted}{HTML}{5C6370}
+\definecolor{hairline}{HTML}{D3D7DE}
+\color{ink}
+
+%----- Layout ------------------------------------------------------------------
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlist[itemize]{leftmargin=1.05em,labelsep=0.45em,itemsep=1pt,topsep=2pt,
+  parsep=0pt,label={\color{accent}\textbullet}}
+
+% Título de sección: pestaña de color con el texto en blanco y una línea que
+% rellena el resto del renglón. El renderer ya pasa los títulos en mayúsculas
+% (no usamos \MakeUppercase: encadenado con \color en el mismo format,
+% titlesec le hace tragar el argumento de \color y rompe xcolor). El tracking
+% se comprobó con pdftotext: "EXPERIENCE" se extrae como una sola palabra.
+\newcommand{\cvsectiontitle}[1]{%
+  \colorbox{accent}{\color{white}\addfontfeatures{LetterSpace=6}\strut#1}%
+  \hspace{0.5em}%
+  {\color{accent}\leaders\hrule height 0.36em depth -0.29em\hfill}}
+\titleformat{\section}{\fontsize{9.5}{12}\selectfont\bfseries}{}{0pt}{\cvsectiontitle}
+\titlespacing*{\section}{0pt}{10pt}{4pt}
+
+%----- Macros ------------------------------------------------------------------
+% \cvheader{Name}{Headline}{Contact items separated by \cvsep}
+% Barra de acento a la izquierda; nombre, titular y contacto en un solo bloque
+% de texto, en ese orden.
+\newcommand{\cvsep}{{\color{accent}\ \textbullet\ } }
+\newcommand{\cvheader}[3]{%
+  {\color{accent}\vrule width 4pt}\hspace{10pt}%
+  \parbox[b]{\dimexpr\linewidth-14pt}{\RaggedRight
+    {\fontsize{28}{32}\selectfont\extrabold #1}\par\vspace{2pt}
+    {\fontsize{12}{15}\selectfont\medium\color{accent}#2}\par\vspace{5pt}
+    {\small\color{muted}#3}}\par\vspace{2pt}}
+
+% \job{Role}{Company}{Dates}{Location}
+% Empresa y fechas en la primera línea, puesto y lugar en la segunda: el par
+% que los parsers de ATS esperan encontrar juntos.
+\newcommand{\job}[4]{%
+  \needspace{5\baselineskip}%
+  {\fontsize{11.5}{14}\selectfont\extrabold\color{accent}#2}\hfill{\small\medium\color{ink}#3}\par
+  {\medium #1}\hfill{\small\color{muted}#4}\par\vspace{2pt}}
+
+% \client{Client / project}{Role on the project}{Years}
+% \needspace evita que la cabecera del cliente quede sola al pie de página,
+% separada de su primer bullet.
+\newcommand{\client}[3]{%
+  \needspace{3\baselineskip}\vspace{3pt}%
+  \textbf{#1}\ifx&#2&\else{\color{muted}\ \ ·\ \ \textit{#2}}\fi\hfill{\small\color{muted}#3}\par}
+
+% Nota de la empresa (stack común a varios clientes, etc.).
+\newcommand{\jobnote}[1]{\par\vspace{3pt}{\small\color{muted}#1}\par}
+
+% \skillgroup{Label}{items}: etiqueta seguida de los elementos, en el mismo
+% párrafo ("Languages: TypeScript, ..."). Ojo: NO alinear las etiquetas en
+% una columna (tabla o lista con ancho fijo). Con un hueco grande entre
+% etiqueta y elementos, pdftotext y algunos ATS detectan dos columnas y
+% extraen todas las etiquetas juntas, separadas de sus skills. La sangría
+% francesa solo afecta a las líneas de continuación.
+\newcommand{\skilllabelstyle}{\bfseries\color{accent}}
+\newcommand{\skillgroup}[2]{%
+  {\hangindent=1.1em\hangafter=1{\skilllabelstyle #1:} #2\par}\vspace{2.5pt}}
+
+% \entry{Title}{Place}{Dates}: formación, una línea por estudio.
+\newcommand{\entry}[3]{%
+  \textbf{#1}{\color{muted}\ \ ·\ \ }#2\hfill{\small\color{muted}#3}\par\vspace{2pt}}
+
+% \cvlang{Language}{Level}
+\newcommand{\cvlang}[2]{\textbf{#1} (#2)}
+\newcommand{\cvlangsep}{{\color{muted}\quad·\quad}}

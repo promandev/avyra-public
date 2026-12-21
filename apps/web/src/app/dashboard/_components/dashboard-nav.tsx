@@ -9,6 +9,7 @@ import {
   Cat,
   ChevronDown,
   CloudSun,
+  FileUser,
   House,
   Flame,
   Lightbulb,
@@ -110,6 +111,7 @@ const privateGroup: NavGroup = {
     { href: '/dashboard/streaming', labelKey: 'streaming', icon: Tv, enabled: true, superAdminOnly: true },
     { href: '/dashboard/system', labelKey: 'system', icon: Server, enabled: true, superAdminOnly: true },
     { href: '/dashboard/vault', labelKey: 'vault', icon: Vault, enabled: true, superAdminOnly: true },
+    { href: '/dashboard/cv', labelKey: 'cv', icon: FileUser, enabled: true, superAdminOnly: true },
   ],
 };
 

@@ -552,6 +552,78 @@ export async function register() {
         -- Acceso por secciones (0026). Crítica: está en el esquema de
         -- household_members, que se lee en cada página y acción del panel.
         ALTER TABLE "household_members" ADD COLUMN IF NOT EXISTS "denied_sections" text[] NOT NULL DEFAULT '{}'::text[];
+
+        -- Sección Currículum (0028). No es crítica: sin ella sólo falla esa sección.
+        CREATE TABLE IF NOT EXISTS "cv_bank_versions" (
+          "id" text PRIMARY KEY NOT NULL,
+          "user_id" text NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+          "version" integer NOT NULL,
+          "raw" text NOT NULL,
+          "content" jsonb NOT NULL,
+          "hash" text NOT NULL,
+          "source" text NOT NULL,
+          "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+          CONSTRAINT "cv_bank_versions_source_chk" CHECK ("source" IN ('app', 'pc', 'import'))
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS "cv_bank_versions_user_version_uniq" ON "cv_bank_versions" ("user_id", "version");
+        CREATE TABLE IF NOT EXISTS "cv_postings" (
+          "id" text PRIMARY KEY NOT NULL,
+          "user_id" text NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+          "slug" text NOT NULL,
+          "kind" text NOT NULL DEFAULT 'posting',
+          "source" text NOT NULL DEFAULT 'app',
+          "title" text,
+          "company" text,
+          "location" text,
+          "url" text,
+          "posting_text" text,
+          "lang_choice" text NOT NULL DEFAULT 'auto',
+          "lang" text,
+          "status" text NOT NULL DEFAULT 'queued',
+          "error_code" text,
+          "error_detail" text,
+          "selection" jsonb,
+          "headline_base" text,
+          "summary_base" text,
+          "bank_version" integer,
+          "approach" text,
+          "gaps" jsonb,
+          "editorial_warnings" jsonb,
+          "letter_requested" boolean NOT NULL DEFAULT false,
+          "letter_text" text,
+          "queued_at" timestamp with time zone NOT NULL DEFAULT now(),
+          "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+          "updated_at" timestamp with time zone NOT NULL DEFAULT now(),
+          CONSTRAINT "cv_postings_kind_chk" CHECK ("kind" IN ('posting', 'general')),
+          CONSTRAINT "cv_postings_source_chk" CHECK ("source" IN ('app', 'bookmarklet', 'import')),
+          CONSTRAINT "cv_postings_lang_choice_chk" CHECK ("lang_choice" IN ('auto', 'en', 'es')),
+          CONSTRAINT "cv_postings_status_chk" CHECK ("status" IN ('queued', 'selecting', 'rendering', 'ready', 'failed'))
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS "cv_postings_user_slug_uniq" ON "cv_postings" ("user_id", "slug");
+        CREATE INDEX IF NOT EXISTS "cv_postings_user_created_idx" ON "cv_postings" ("user_id", "created_at");
+        CREATE INDEX IF NOT EXISTS "cv_postings_status_idx" ON "cv_postings" ("status", "queued_at");
+        CREATE TABLE IF NOT EXISTS "cv_files" (
+          "id" text PRIMARY KEY NOT NULL,
+          "posting_id" text NOT NULL REFERENCES "cv_postings"("id") ON DELETE CASCADE,
+          "kind" text NOT NULL,
+          "file_name" text NOT NULL,
+          "mime" text NOT NULL,
+          "bytes" bytea NOT NULL,
+          "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+          CONSTRAINT "cv_files_kind_chk" CHECK ("kind" IN ('cv_pdf', 'cv_tex', 'letter_pdf', 'letter_tex', 'attachment'))
+        );
+        CREATE INDEX IF NOT EXISTS "cv_files_posting_idx" ON "cv_files" ("posting_id");
+        CREATE TABLE IF NOT EXISTS "cv_api_tokens" (
+          "id" text PRIMARY KEY NOT NULL,
+          "user_id" text NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+          "name" text NOT NULL,
+          "token_hash" text NOT NULL,
+          "last_used_at" timestamp with time zone,
+          "revoked_at" timestamp with time zone,
+          "created_at" timestamp with time zone NOT NULL DEFAULT now()
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS "cv_api_tokens_token_hash_uniq" ON "cv_api_tokens" ("token_hash");
+        CREATE INDEX IF NOT EXISTS "cv_api_tokens_user_idx" ON "cv_api_tokens" ("user_id");
       `);
       console.log('[db] Schema fallback applied');
 
@@ -567,6 +639,39 @@ export async function register() {
   startDeviceAlertTracker();
   startPrinterAlertTracker();
   startFamilyReminderTracker();
+  startCvQueue();
+}
+
+/**
+ * Cola de la sección Currículum. Al arrancar marca como fallidos los trabajos
+ * que un reinicio dejó a medias y procesa lo encolado. Cada petición que
+ * encola ya despierta la cola; la vuelta de cada minuto es sólo una red por si
+ * algún aviso se pierde, y no hace nada si no hay trabajos.
+ */
+function startCvQueue() {
+  const EVERY_MS = 60 * 1000;
+
+  void (async () => {
+    try {
+      const { cvRuntime } = await import('@/lib/cv/runtime');
+      await cvRuntime().queue.start();
+    } catch (err) {
+      console.error('[cv] Queue start failed:', err instanceof Error ? err.message : err);
+    }
+  })();
+
+  const timer = setInterval(() => {
+    void (async () => {
+      try {
+        const { kickCvQueue } = await import('@/lib/cv/runtime');
+        kickCvQueue();
+      } catch (err) {
+        console.error('[cv] Queue tick failed:', err instanceof Error ? err.message : err);
+      }
+    })();
+  }, EVERY_MS);
+
+  timer.unref?.();
 }
 
 /**

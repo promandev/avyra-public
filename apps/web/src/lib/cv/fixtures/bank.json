@@ -1,0 +1,154 @@
+{
+  "_readme": "Synthetic content bank for tests. Fake person, fake employers.",
+  "_editorialNotes": [
+    "Confirm whether 'micro-frontends' at Contoso was real or just a modular layout before weighting it.",
+    "The 40% figure in northwind-2 is an estimate, do not present it as measured."
+  ],
+  "meta": {
+    "name": "Álex Muñoz Prieto",
+    "location": "Valencia, Spain",
+    "location_es": "Valencia, España",
+    "phone": "+34 600 000 000",
+    "email": "alex.example@example.com",
+    "linkedin": "https://www.linkedin.com/in/alex-example-dev",
+    "github": "https://github.com/alex-example"
+  },
+  "headlineVariants": {
+    "default": "Senior Full Stack Engineer | **TypeScript** · React · Node.js",
+    "fullstack": "Full Stack Engineer | React · Node.js · PostgreSQL",
+    "leadership": "Tech Lead | Frontend architecture & delivery"
+  },
+  "headlineVariants_es": {
+    "default": "Ingeniero Full Stack Senior | **TypeScript** · React · Node.js",
+    "fullstack": "Ingeniero Full Stack | React · Node.js · PostgreSQL",
+    "leadership": "Tech Lead | Arquitectura frontend y entrega"
+  },
+  "summaryVariants": {
+    "default": "Engineer with 8 years building web products with React & Node.js. Comfortable owning a product end-to-end.",
+    "leadership": "Tech lead who defined architecture and review processes for a 6-person team at 100% of releases."
+  },
+  "summaryVariants_es": {
+    "default": "Ingeniero con 8 años creando productos web con React y Node.js. Acostumbrado a llevar un producto de principio a fin.",
+    "leadership": "Tech lead que definió la arquitectura y el proceso de revisión de un equipo de 6 personas en el 100% de las entregas."
+  },
+  "experience": [
+    {
+      "id": "northwind",
+      "company": "Northwind Labs",
+      "role": "Senior Full Stack Engineer",
+      "role_es": "Ingeniero Full Stack Senior",
+      "dates": "Mar 2022 - Present",
+      "location": "Remote",
+      "location_es": "Remoto",
+      "projects": [
+        {
+          "id": "harbor",
+          "client": "Harbor Logistics",
+          "role": "Full stack",
+          "years": "2024 - Present",
+          "bullets": [
+            { "id": "harbor-1", "text": "Built a **Node.js** API with background workers for route planning.", "text_es": "Construí una API en **Node.js** con workers en segundo plano para planificar rutas.", "tags": ["node", "workers", "backend"] },
+            { "id": "harbor-2", "text": "Owned geospatial search with PostGIS & React maps (tiles_v2 layer, 50% faster).", "text_es": "Me encargué de la búsqueda geoespacial con PostGIS y mapas en React (capa tiles_v2, 50% más rápida).", "tags": ["postgres", "maps", "react"] },
+            { "id": "harbor-3", "text": "Wrote unit and end-to-end tests with Vitest and Playwright.", "tags": ["testing"] }
+          ],
+          "candidates": [
+            { "id": "harbor-c1", "confirmed": false, "source": "notes.md", "text": "CANDIDATE-SECRET-TEXT: migrated the queue to a new broker." }
+          ]
+        },
+        {
+          "id": "lumen",
+          "client": "Lumen Health",
+          "client_es": "Lumen Salud",
+          "role": "Tech Lead",
+          "years": "2022 - 2024",
+          "bullets": [
+            { "id": "lumen-1", "text": "Defined the frontend architecture with Next.js for 4 markets.", "text_es": "Definí la arquitectura frontend con Next.js para 4 mercados.", "tags": ["nextjs", "architecture", "leadership"] },
+            { "id": "lumen-2", "text": "Main technical contact for business stakeholders; ran weekly reviews.", "text_es": "Principal interlocutor técnico con negocio; dirigí revisiones semanales.", "tags": ["leadership", "client-facing"] }
+          ]
+        }
+      ],
+      "crossProjectNote": { "id": "northwind-note", "text": "Common stack: TypeScript, React, Node.js, Azure DevOps.", "text_es": "Stack común: TypeScript, React, Node.js, Azure DevOps." }
+    },
+    {
+      "id": "contoso",
+      "company": "Contoso Digital",
+      "role": "Frontend Developer",
+      "role_es": "Desarrollador Frontend",
+      "dates": "Sep 2018 - Feb 2022",
+      "location": "Valencia, Spain",
+      "location_es": "Valencia, España",
+      "projects": [
+        {
+          "id": "atlas",
+          "client": "Atlas Energy",
+          "role": "",
+          "years": "2020 - 2022",
+          "bullets": [
+            { "id": "atlas-1", "text": "Built dashboards in Angular with real-time charts ~ every 5 s.", "text_es": "Construí paneles en Angular con gráficas en tiempo real ~ cada 5 s.", "tags": ["angular", "charts"] },
+            { "id": "atlas-2", "text": "Introduced a modular layout (micro-frontends) for the billing area.", "text_es": "Introduje un diseño modular (micro-frontends) en el área de facturación.", "tags": ["architecture"] }
+          ]
+        },
+        {
+          "id": "quill",
+          "client": "Quill Learning",
+          "role": "Mobile",
+          "years": "2018 - 2020",
+          "bullets": [
+            { "id": "quill-1", "text": "Shipped a React Native app to 20k students & teachers.", "text_es": "Publiqué una app en React Native para 20.000 estudiantes y profesores.", "tags": ["react-native", "mobile"] }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fabrikam",
+      "company": "Fabrikam Studio",
+      "role": "Junior Developer",
+      "dates": "Jan 2017 - Aug 2018",
+      "location": "Madrid, Spain",
+      "location_es": "Madrid, España",
+      "projects": [
+        {
+          "id": "museum",
+          "client": "City Museum",
+          "client_es": "Museo de la Ciudad",
+          "role": "",
+          "years": "2017 - 2018",
+          "bullets": [
+            { "id": "museum-1", "text": "Built an accessible exhibition site with $0 budget for plugins.", "text_es": "Construí una web accesible de la exposición con 0 $ de presupuesto en plugins.", "tags": ["accessibility", "frontend"] }
+          ]
+        }
+      ]
+    }
+  ],
+  "personalProject": {
+    "name": "HomePanel",
+    "subtitle": "Self-hosted home dashboard",
+    "subtitle_es": "Panel doméstico autoalojado",
+    "dates": "2025 - Present",
+    "bullets": [
+      { "id": "homepanel-1", "text": "Next.js + PostgreSQL app deployed as an ARM64 image on a Raspberry Pi.", "text_es": "App en Next.js + PostgreSQL desplegada como imagen ARM64 en una Raspberry Pi.", "tags": ["nextjs", "devops"] },
+      { "id": "homepanel-2", "text": "Built an MCP server in TypeScript with read-only commands.", "text_es": "Construí un servidor MCP en TypeScript con comandos de solo lectura.", "tags": ["ai", "typescript"] }
+    ]
+  },
+  "skillGroups": [
+    { "id": "languages", "label": "Languages", "label_es": "Lenguajes", "items": ["TypeScript", "JavaScript", "SQL"] },
+    { "id": "frameworks", "label": "Frameworks", "label_es": "Frameworks", "items": ["React", "Next.js", "Node.js", "Angular"] },
+    { "id": "testing", "label": "Testing", "label_es": "Testing", "items": ["Vitest", "Playwright", "unit testing"], "itemLabels_es": { "unit testing": "tests unitarios" } },
+    { "id": "devops", "label": "Tooling & DevOps", "label_es": "Herramientas y DevOps", "items": ["Docker", "GitHub Actions", "Azure DevOps"] }
+  ],
+  "education": [
+    { "id": "degree", "title": "BSc Computer Engineering", "title_es": "Grado en Ingeniería Informática", "place": "Universitat de València", "dates": "2012 - 2016" }
+  ],
+  "languages": [
+    { "name": "Spanish", "name_es": "Español", "level": "native", "level_es": "nativo" },
+    { "name": "English", "name_es": "Inglés", "level": "C1", "level_es": "C1" }
+  ],
+  "previousExperience": {
+    "_use": "Only when the posting values customer service.",
+    "id": "previous",
+    "label": "Previous experience",
+    "label_es": "Experiencia previa",
+    "text": "Before software: 3 years in customer service in English & Spanish.",
+    "text_es": "Antes del software: 3 años de atención al cliente en inglés y español."
+  }
+}

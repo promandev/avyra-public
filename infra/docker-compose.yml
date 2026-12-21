@@ -113,6 +113,7 @@ services:
       VAULTWARDEN_URL: http://vaultwarden:80
       VAULT_PUBLIC_URL: ${VAULT_PUBLIC_URL:-}
       VAULT_BACKUP_DIR: /vault-backups
+      CV_WORKER_URL: http://cv-worker:8091
       # Sección Sistema: explorador de archivos con escritura sobre el home del
       # host (pedido así por el dueño) y datos del exportador de SSH.
       PANEL_FILE_ROOT: ${PANEL_FILE_ROOT:-/home/youruser}
@@ -263,6 +264,29 @@ services:
       TZ: Europe/Madrid
       PRINTER_URI: ${PRINTER_URI:-}
       PRINTER_QUEUE: deskjet
+    networks:
+      - internal
+
+  # ── Currículum: Claude Code + LaTeX ──────────────────────────────────────────
+  # Elige del banco de experiencia lo que encaja con una oferta (Claude Code con
+  # la suscripción del dueño, sin herramientas) y compila el PDF con tectonic.
+  # No ve la base de datos ni los secretos de la app: sólo recibe el prompt o
+  # el LaTeX y devuelve la respuesta. Un trabajo a la vez (~250 MB de pico).
+  #
+  # El token sale de `claude setup-token` (en cualquier máquina con sesión
+  # iniciada) y va en CLAUDE_CODE_OAUTH_TOKEN del .env. Sin él la sección
+  # avisa de que falta y no genera nada.
+  #
+  # Sin puerto publicado: sólo `app` le habla. Se construye en la Pi
+  # (`docker compose up -d --build cv-worker`), no va por Watchtower.
+  cv-worker:
+    build: ./cv-worker
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      TZ: Europe/Madrid
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+      CV_CLAUDE_MODEL: ${CV_CLAUDE_MODEL:-opus}
     networks:
       - internal
 

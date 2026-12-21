@@ -1,0 +1,25 @@
+{
+  "lang": "es",
+  "headline": "leadership",
+  "summary": "default",
+  "experience": {
+    "northwind": {
+      "lumen": ["lumen-2", "lumen-1"],
+      "harbor": ["harbor-1"]
+    },
+    "contoso": {
+      "atlas": ["atlas-2", "atlas-1"],
+      "quill": ["quill-1"],
+      "includeCrossProjectNote": false
+    },
+    "fabrikam": {
+      "museum": ["museum-1"]
+    }
+  },
+  "personalProject": [],
+  "skills": [
+    { "id": "testing" },
+    { "id": "devops" }
+  ],
+  "includePreviousExperience": false
+}

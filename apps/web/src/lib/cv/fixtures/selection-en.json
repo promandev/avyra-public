@@ -1,0 +1,25 @@
+{
+  "_comment": "Synthetic selection, English, with an adapted summary.",
+  "lang": "en",
+  "headline": "default",
+  "summary": "Engineer with 8 years building web products with React & Node.js.",
+  "experience": {
+    "northwind": {
+      "harbor": ["harbor-2", "harbor-1", "harbor-3"],
+      "lumen": ["lumen-1"],
+      "includeCrossProjectNote": true
+    },
+    "contoso": {
+      "atlas": ["atlas-1"],
+      "quill": []
+    },
+    "fabrikam": null
+  },
+  "personalProject": ["homepanel-2"],
+  "skills": [
+    { "id": "frameworks" },
+    { "id": "languages", "items": ["TypeScript", "SQL"] },
+    { "id": "testing" }
+  ],
+  "includePreviousExperience": true
+}
