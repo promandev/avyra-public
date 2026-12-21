@@ -188,12 +188,22 @@ services:
 
   # ── Minero de drops de Twitch ────────────────────────────────────────────────
   # Acredita tiempo de visionado enviando los eventos de "minuto visto" que
-  # emitiría el reproductor web. NO descarga vídeo ni audio, por eso cabe en la
-  # Pi de 2 GB: un Chromium reproduciendo se comería toda la RAM libre.
+  # emitiría el reproductor web y pidiendo sólo las cabeceras de los segmentos
+  # del directo (desde octubre de 2026 Twitch exige las dos cosas). NO descarga
+  # vídeo ni audio, por eso cabe en la Pi de 2 GB.
   #
-  # Su API no tiene autenticación propia, así que NO se publica ningún puerto:
-  # sólo se llega a él desde `app` por la red interna, y la app exige super
-  # admin. Si publicas 8080 en la LAN, cualquiera en casa controla tu cuenta.
+  # La versión va fijada a propósito: con `latest` la Pi se quedó meses en una
+  # imagen vieja sin que nadie lo notara, y un salto mayor puede romper la
+  # integración. Para subirla, revisa las notas y cambia la etiqueta.
+  #
+  # Su API se usa sin contraseña, así que NO se publica ningún puerto: sólo se
+  # llega a él desde `app` por la red interna, y la app exige super admin. Si
+  # publicas 8080 en la LAN, cualquiera en casa controla tu cuenta.
+  #
+  # Iniciar sesión en Twitch se hace en su propio panel (lleva un navegador
+  # dentro, que sólo se abre para eso). Se llega por un túnel SSH:
+  #   docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' pradomotica-twitch-miner-1
+  #   ssh -L 8080:<esa IP>:8080 <usuario>@<la Pi>   → http://localhost:8080
   #
   # OJO con `mem_limit`: esta Pi arranca SIN el controlador `memory` de cgroups
   # (`/sys/fs/cgroup/cgroup.controllers` sólo lista cpuset cpu io pids), así que
@@ -203,7 +213,7 @@ services:
   # la red de seguridad es el swap. El límite se queda escrito para que entre en
   # vigor solo el día que se reinicie con esa opción.
   twitch-miner:
-    image: rangermix/twitch-drops-miner:latest
+    image: rangermix/twitch-drops-miner:2.9.0
     restart: unless-stopped
     logging: *default-logging
     environment:

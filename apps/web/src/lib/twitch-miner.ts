@@ -1,13 +1,16 @@
 import 'server-only';
 
+import { minerHeaders } from './twitch-miner-headers';
+
 /**
  * Cliente del minero de drops de Twitch (rangermix/TwitchDropsMiner).
  *
  * El minero NO descarga vídeo: envía a Twitch los eventos de "minuto visto" que
- * emitiría el reproductor web, que es lo único que acredita un drop. Por eso
- * cabe en la Raspberry sin competir por RAM con Postgres ni con la app.
+ * emitiría el reproductor web y pide sólo las cabeceras de los segmentos del
+ * directo, que es lo que acredita un drop. Por eso cabe en la Raspberry sin
+ * competir por RAM con Postgres ni con la app.
  *
- * Su API no tiene autenticación propia, así que el contenedor vive en la red
+ * Su API se usa sin contraseña, así que el contenedor vive en la red
  * `internal` de Docker sin publicar puerto: sólo se llega a él a través de las
  * rutas de Avyra, que exigen super admin. Nunca lo llames desde el cliente.
  */
@@ -37,7 +40,7 @@ export class MinerUnavailableError extends Error {
  */
 export const ALLOWED_PATHS = {
   GET: ['status', 'channels', 'campaigns', 'console', 'settings', 'version'],
-  POST: ['oauth/confirm', 'reload'],
+  POST: ['reload'],
 } as const;
 
 export function isAllowed(method: 'GET' | 'POST', path: string): boolean {
@@ -67,7 +70,7 @@ export async function minerRequest<T = unknown>(
   try {
     const res = await fetch(`${base}/api/${path}`, {
       method,
-      headers: body ? { 'content-type': 'application/json' } : undefined,
+      headers: minerHeaders(method, body),
       body: body ? JSON.stringify(body) : undefined,
       signal: controller.signal,
       cache: 'no-store',
@@ -138,9 +141,8 @@ export interface MinerStatus {
   status: string;
   login: {
     status: string;
+    /** `null` sin sesión: hay que iniciarla en el panel del propio minero. */
     user_id: number | null;
-    /** Presente mientras espera a que introduzcas el código en Twitch. */
-    oauth_pending?: { url: string; code: string };
   };
   manual_mode: unknown;
 }

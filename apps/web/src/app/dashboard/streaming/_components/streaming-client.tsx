@@ -438,7 +438,7 @@ export function StreamingClient({ configured }: { configured: boolean }) {
     tabRefs.current[next]?.focus();
   };
 
-  const oauth = status?.login.oauth_pending;
+  const sessionLost = status !== null && !status.login.user_id;
   const minerOk = panel?.minerOk ?? false;
   const mining = panel?.mining ?? false;
   const auto = panel?.autoEnabled ?? false;
@@ -727,35 +727,10 @@ export function StreamingClient({ configured }: { configured: boolean }) {
           </div>
         </div>
 
-        {oauth && (
+        {sessionLost && (
           <div className="mt-4 rounded-md border border-state-light/40 bg-state-light/10 p-4">
-            <p className="text-sm font-medium">{t('oauthTitle')}</p>
-            <p className="mt-1 text-sm text-muted-foreground">{t('oauthHint')}</p>
-            <p className="mt-3 font-mono text-2xl tracking-[0.3em]">{oauth.code}</p>
-            <div className="mt-3 flex flex-wrap items-center gap-3">
-              <a
-                href={oauth.url}
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center gap-1.5 text-sm underline underline-offset-4"
-              >
-                {oauth.url} <ExternalLink className="size-3.5" />
-              </a>
-              <button
-                type="button"
-                onClick={() =>
-                  perform(
-                    'oauth',
-                    () => request('/api/streaming/oauth/confirm', {}),
-                    () => t('noticeOauth'),
-                  )
-                }
-                disabled={locked}
-                className="rounded-md bg-foreground px-3 py-1.5 text-sm text-background transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {busy === 'oauth' ? t('confirming') : t('oauthDone')}
-              </button>
-            </div>
+            <p className="text-sm font-medium">{t('sessionLostTitle')}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{t('sessionLostHint')}</p>
           </div>
         )}
       </section>
