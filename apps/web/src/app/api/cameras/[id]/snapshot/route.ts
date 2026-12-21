@@ -97,6 +97,14 @@ export async function GET(
     return new NextResponse('Invalid URL', { status: 400 });
   }
 
+  // yi-hack (Allwinner): la foto siempre sin marca de agua. `snapshot.sh` ya la
+  // quita por defecto, pero la URL que enseña su web lleva `watermark=yes` y es
+  // la que se suele copiar al dar de alta la cámara.
+  if (parsed.pathname.endsWith('/cgi-bin/snapshot.sh') && parsed.searchParams.get('watermark') !== 'no') {
+    parsed.searchParams.set('watermark', 'no');
+    snapshotUrl = parsed.toString();
+  }
+
   try {
     const res = await cameraProxyStream(snapshotUrl, {
       timeoutMs: CAMERA_TIMEOUT_MS,

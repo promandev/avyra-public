@@ -101,7 +101,7 @@ function reportCameraIssue(
  * a intentarlo al llegar a casa.
  */
 const WEBRTC_FAILED_KEY = 'avyra:cam-webrtc-failed-at';
-const WEBRTC_SKIP_MS = 10 * 60_000;
+const WEBRTC_SKIP_MS = 30 * 60_000;
 
 function webrtcRecentlyFailed(): boolean {
   try {
@@ -419,6 +419,25 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
   useEffect(() => {
     hasAudioRef.current = hasAudioTrack;
   }, [hasAudioTrack]);
+  /**
+   * Fotogramas que el <video> ha presentado de verdad (requestVideoFrameCallback
+   * o, si no existe, el contador de fotogramas decodificados). Es lo único que
+   * distingue un directo de una imagen congelada: con el HLS de go2rtc el vídeo
+   * tenía tamaño, no estaba en pausa y `currentTime` avanzaba sin pintar nada.
+   */
+  const presentedFramesRef = useRef(0);
+  /** Valor del contador al empezar el intento en curso: listo = 2 fotogramas nuevos desde aquí. */
+  const attemptFramesBaseRef = useRef(0);
+  /** performance.now() del último fotograma nuevo (vigilante de congelación). */
+  const lastFrameAtRef = useRef(0);
+  /** El usuario pausó el directo con un toque: no es una congelación. */
+  const userPausedRef = useRef(false);
+  /** Congelaciones en esta vista del directo; a la tercera (HLS) se muestra el error. */
+  const freezeCountRef = useRef(0);
+  const isLiveRef = useRef(true);
+  useEffect(() => {
+    isLiveRef.current = isLive;
+  }, [isLive]);
 
   // Snapshot de fondo: se carga al abrir el modal y se usa como fondo
   // mientras conecta o si hay error (en lugar de negro puro).
@@ -549,6 +568,23 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
   }, [isTablet]);
 
   /**
+   * Avisa al servidor de que esta ventana ya no necesita el buffer HLS de la
+   * cámara (se cerró, se abrió una grabación o WebRTC ya da imagen): lo para a
+   * los ~4 s si nadie más lo lee, en vez de esperar 20 s sin peticiones. Con
+   * sendBeacon el aviso sale aunque la página se esté cerrando.
+   */
+  const closeHlsBuffer = useCallback(() => {
+    if (isTablet) return;
+    const url = `/api/cameras/${cameraId}/stream?close=1`;
+    try {
+      if (navigator.sendBeacon?.(url)) return;
+    } catch {
+      // sendBeacon puede lanzar con cuotas agotadas: se usa fetch.
+    }
+    fetch(url, { method: 'POST', keepalive: true }).catch(() => undefined);
+  }, [cameraId, isTablet]);
+
+  /**
    * Registra que se dejó de esperar el directo sin ver imagen (se cerró la
    * ventana o se abrió una grabación). Es justo el caso del "se queda en el
    * 95 %": no hay error que mostrar, solo una espera que nunca acaba, y sin
@@ -570,12 +606,16 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
   }, [cameraId]);
 
   // ── Fallback HLS cuando WebRTC no puede establecerse ─────────────────────
-  // Usa el proxy /api/cameras/[id]/stream que proxifica go2rtc HLS internamente,
-  // por lo que funciona desde cualquier red (LAN o exterior vía Cloudflare).
+  // /api/cameras/[id]/stream sirve el directo desde el buffer de la app (lee el
+  // HLS de go2rtc en la red interna y lo reagrupa en segmentos de ~1 s), así que
+  // funciona desde cualquier red (LAN o exterior vía Cloudflare).
   const startHlsStream = useCallback(() => {
     if (hlsRef.current) return; // Ya hay una instancia HLS activa
     const video = videoRef.current;
     if (!video) return;
+    // Intento nuevo: la imagen cuenta desde aquí (2 fotogramas nuevos).
+    framesSeenRef.current = false;
+    attemptFramesBaseRef.current = presentedFramesRef.current;
     setStreamReady(false);
     setStreamError(null);
     setErrorType(null);
@@ -583,15 +623,15 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
 
     const hlsUrl = `/api/cameras/${cameraId}/stream`;
 
-    // streamReady NO se marca aquí: lo hace el watcher de frames reales
-    // (videoWidth>0). Así el spinner permanece hasta que hay imagen de verdad.
+    // streamReady NO se marca aquí: lo hace el contador de fotogramas
+    // presentados. Así el spinner permanece hasta que hay imagen de verdad.
     // `httpStatus` (si se conoce) concreta el motivo del fallo en el mensaje —
     // clave para diagnosticar fallos desde redes externas.
     //
-    // Los fallos suelen ser pasajeros: el 404 típico es la sesión HLS de go2rtc
-    // caducada (muere a los ~6 s sin descargar segmentos: red lenta, pestaña
-    // en segundo plano, móvil que cambia de antena). Una sesión nueva lo
-    // arregla, así que antes de mostrar el error se reintenta desde cero.
+    // Los fallos suelen ser pasajeros: el 404 típico es el buffer de la cámara
+    // ya parado (20 s sin peticiones: pestaña en segundo plano, móvil que
+    // cambia de antena). Un master nuevo lo arranca otra vez, así que antes de
+    // mostrar el error se reintenta desde cero.
     const MAX_RETRIES = 3;
     let failed = false;
     const fail = (httpStatus?: number, reason?: string, opts?: { noRetry?: boolean }) => {
@@ -640,30 +680,42 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
       );
     };
 
-    // Watchdog: si en 25 s no hay imagen EN MARCHA, reintentar (y al final
-    // mostrar el error) en vez de dejar el spinner clavado en el 95 %. Antes
-    // miraba solo videoWidth, que ya vale >0 con el vídeo pausado esperando el
-    // colchón: ese caso se quedaba cargando para siempre y sin registro.
+    // Watchdog: si en 25 s no hay imagen EN MARCHA (fotogramas nuevos), reintentar
+    // (y al final mostrar el error) en vez de dejar el spinner clavado en el 95 %.
+    // Un primer fotograma que no avanza no cuenta como imagen.
     if (hlsWatchdogRef.current) clearTimeout(hlsWatchdogRef.current);
     hlsWatchdogRef.current = setTimeout(() => {
       if (!framesSeenRef.current) fail(undefined, 'Sin imagen tras 25 s de HLS');
     }, 25_000);
 
     if (Hls.isSupported()) {
-      // Timeouts generosos: el master playlist puede tardar hasta ~14 s en frío
-      // (la ruta reintenta mientras ffmpeg arranca) y el default de hls.js son
+      // Timeouts generosos: el master espera hasta 20 s a que el buffer tenga
+      // imagen en frío (go2rtc arrancando ffmpeg) y el default de hls.js son
       // 10 s → abortaba con error fatal SIN código HTTP desde redes externas.
       //
+      // Latencia: el buffer publica segmentos de ~1 s que empiezan en keyframe,
+      // así que basta con ir 2 s por detrás del último (`liveSyncDuration`) y
+      // acelerar un poco (hasta 1,25×, sin cambiar el tono del audio) cuando se
+      // queda más atrás: al entrar con el buffer ya caliente o tras un tirón.
+      // hls.js 1.6.16 solo ajusta la velocidad con `lowLatencyMode`; sin
+      // etiquetas LL-HLS (EXT-X-PART…) en la playlist no cambia nada más.
+      // `backBufferLength` evita que el móvil guarde toda la sesión en memoria.
+      //
       // Ojo con añadir opciones de latencia: hls.js valida la combinación al
-      // construir y LANZA si no le cuadra. Con `liveMaxLatencyDurationCount`
-      // sin `liveSyncDurationCount` (8-nov) el constructor fallaba siempre,
-      // dentro de un setTimeout que nadie capturaba: el directo fuera de casa
-      // no llegó a pedir ni el playlist durante un mes. Los valores por
-      // defecto (no saltar al directo, velocidad 1×) ya son los que se quieren.
+      // construir y LANZA si no le cuadra (`liveMaxLatencyDuration*` o
+      // `liveSyncDurationCount` mezclados con `liveSyncDuration`). Con
+      // `liveMaxLatencyDurationCount` sin `liveSyncDurationCount` (8-nov) el
+      // constructor fallaba siempre, dentro de un setTimeout que nadie
+      // capturaba: el directo fuera de casa no llegó a pedir ni el playlist
+      // durante un mes. Por eso la construcción va en este try/catch.
+      const LIVE_SYNC_S = 2;
       let hls: Hls;
       try {
         hls = new Hls({
-          lowLatencyMode: false,
+          lowLatencyMode: true,
+          liveSyncDuration: LIVE_SYNC_S,
+          maxLiveSyncPlaybackRate: 1.25,
+          backBufferLength: 10,
           manifestLoadingTimeOut: 30_000,
           manifestLoadingMaxRetry: 2,
           levelLoadingTimeOut: 20_000,
@@ -680,69 +732,66 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
         return;
       }
 
-      // Colchón de buffer. El HLS de go2rtc no es HLS "de verdad": cada
-      // segmento es lo acumulado desde la petición anterior (anuncia 0,5 s
-      // pero trae lo que haya) y el playlist solo lista 2. Arrancar en cuanto
-      // llega el primero deja ~0,5 s de margen, y cualquier tirón de la red
-      // móvil o del túnel congela la imagen → directo entrecortado. Se espera
-      // a tener unos segundos en buffer antes de reproducir, y si se vacía se
-      // pausa hasta recuperarlo (a costa de ~3 s de retraso).
-      const START_CUSHION_S = 3;
-      const REBUFFER_CUSHION_S = 2;
-      let cushion = START_CUSHION_S;
-      let waitingForCushion = true;
-      const bufferedAhead = () => {
-        const b = video.buffered;
-        for (let i = 0; i < b.length; i++) {
-          if (video.currentTime >= b.start(i) - 0.5 && video.currentTime <= b.end(i)) {
-            return b.end(i) - Math.max(video.currentTime, b.start(i));
-          }
-        }
-        return b.length ? b.end(b.length - 1) - b.start(b.length - 1) : 0;
-      };
-      // Congelones en pleno directo (no la espera inicial): si duran, al registro.
+      // Sin colchón: antes se pausaba el vídeo en cada `waiting` hasta tener
+      // unos segundos en buffer, pero eso dejaba la reproducción fuera de los
+      // rangos cargados y bloqueaba la recuperación de tirones de hls.js (solo
+      // actúa con el vídeo en marcha). Ahora hls.js mantiene la distancia al
+      // directo él solo; aquí solo se apuntan los tirones largos.
       let stallStartedAt: number | null = null;
-      const resume = () => {
-        waitingForCushion = false;
-        if (stallStartedAt !== null) {
-          const ms = Math.round(performance.now() - stallStartedAt);
-          stallStartedAt = null;
-          if (ms >= 4000) {
-            reportCameraIssue(cameraId, {
-              level: 'warn',
-              stage: 'player',
-              message: `Directo HLS congelado ${(ms / 1000).toFixed(1)} s esperando datos`,
-              detail: { ms },
-            });
-          }
+      let lastStallAt = Number.NEGATIVE_INFINITY;
+      const onWaiting = () => {
+        if (hlsRef.current !== hls || !framesSeenRef.current) return;
+        stallStartedAt ??= performance.now();
+        lastStallAt = performance.now();
+      };
+      const onPlaying = () => {
+        if (stallStartedAt === null) return;
+        const ms = Math.round(performance.now() - stallStartedAt);
+        stallStartedAt = null;
+        if (ms >= 4000) {
+          reportCameraIssue(cameraId, {
+            level: 'warn',
+            stage: 'player',
+            message: `Directo HLS congelado ${(ms / 1000).toFixed(1)} s esperando datos`,
+            detail: { ms },
+          });
         }
+      };
+      video.addEventListener('waiting', onWaiting);
+      video.addEventListener('playing', onPlaying);
+      // hls.js suma 1 s a la distancia objetivo por cada tirón (hasta 2 s más) y
+      // no la baja nunca; la espera antes del primer fotograma ya cuenta como
+      // uno. Con imagen y 30 s sin tirones se vuelve a los 2 s (reasignar la
+      // distancia pone su contador a cero).
+      const relax = setInterval(() => {
+        if (hlsRef.current !== hls || !framesSeenRef.current) return;
+        if (performance.now() - lastStallAt < 30_000) return;
+        if ((hls.targetLatency ?? 0) > LIVE_SYNC_S + 0.01) hls.targetLatency = LIVE_SYNC_S;
+      }, 2_000);
+      hls.on(Hls.Events.DESTROYING, () => {
+        clearInterval(relax);
+        video.removeEventListener('waiting', onWaiting);
+        video.removeEventListener('playing', onPlaying);
+      });
+      // El <video> tiene autoPlay; por si el navegador lo ignorase, se arranca a
+      // mano con el primer fragmento (iOS puede negar play() con sonido: mejor
+      // seguir sin audio que quedarse parado).
+      hls.once(Hls.Events.FRAG_BUFFERED, () => {
+        if (!video.paused) return;
         video.play().catch(() => {
-          // iOS puede negar play() sin gesto tras una pausa con sonido: mejor
-          // seguir sin audio (el aviso "toca para activar" reaparece) que
-          // quedarse congelado.
           video.muted = true;
           setMuted(true);
           video.play().catch(() => undefined);
         });
-      };
-      hls.on(Hls.Events.FRAG_BUFFERED, () => {
-        if (waitingForCushion && bufferedAhead() >= cushion) resume();
       });
-      const onWaiting = () => {
-        if (!hlsRef.current || hlsRef.current !== hls || waitingForCushion) return;
-        waitingForCushion = true;
-        cushion = REBUFFER_CUSHION_S;
-        if (framesSeenRef.current) stallStartedAt = performance.now();
-        video.pause();
-      };
-      video.addEventListener('waiting', onWaiting);
-      hls.on(Hls.Events.DESTROYING, () => video.removeEventListener('waiting', onWaiting));
 
-      // go2rtc incluye el AAC de la cámara en el HLS, pero hasAudioTrack solo
-      // lo marcaba el ontrack de WebRTC: en HLS la UI decía "sin audio" y no
-      // ofrecía activarlo aunque el sonido llegaba.
-      hls.on(Hls.Events.BUFFER_CODECS, (_ev: unknown, data: { audio?: unknown }) => {
-        if (data.audio) setHasAudioTrack(true);
+      // El HLS lleva el AAC de la cámara, pero hasAudioTrack solo lo marcaba el
+      // ontrack de WebRTC: en HLS la UI decía "sin audio" y no ofrecía
+      // activarlo aunque el sonido llegaba. El buffer sirve audio y vídeo en
+      // los mismos segmentos, así que hls.js lo anuncia como una sola pista
+      // `audiovideo` y hay que mirar su códec.
+      hls.on(Hls.Events.BUFFER_CODECS, (_ev: unknown, data: { audio?: unknown; audiovideo?: { codec?: string } }) => {
+        if (data.audio || /mp4a|opus/i.test(data.audiovideo?.codec ?? '')) setHasAudioTrack(true);
       });
       let mediaRecoveries = 0;
       hls.on(Hls.Events.ERROR, (_ev: unknown, data: { fatal: boolean; type?: string; details?: string; response?: { code?: number } }) => {
@@ -804,6 +853,10 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
 
     liveStartRef.current = performance.now();
     framesSeenRef.current = false;
+    attemptFramesBaseRef.current = presentedFramesRef.current;
+    lastFrameAtRef.current = performance.now();
+    userPausedRef.current = false;
+    freezeCountRef.current = 0;
     liveModeRef.current = 'webrtc';
 
     // Fuera de casa WebRTC no conecta nunca: si ya falló hace poco en esta
@@ -813,6 +866,11 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
       return;
     }
 
+    // Mientras se prueba WebRTC, el servidor ya va arrancando el buffer HLS: si
+    // WebRTC falla (fuera de casa), el directo HLS está listo al momento. Si
+    // WebRTC da imagen, el aviso de cierre lo para (ver closeHlsBuffer).
+    fetch(`/api/cameras/${cameraId}/stream?warm=1`, { cache: 'no-store' }).catch(() => undefined);
+
     const pc = new RTCPeerConnection({
       iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
     });
@@ -821,18 +879,17 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
     // Watchdog: WebRTC negocia el SDP correctamente vía HTTPS aunque ICE no
     // conecte (p.ej. fuera de la LAN, donde 192.168.x:8555 es inalcanzable).
     // En ese caso `ontrack` se dispara pero NUNCA llega vídeo → pantalla negra.
-    // Por eso NO usamos la llegada del track como señal de éxito: a los 10 s
-    // comprobamos si hay frames reales (videoWidth>0) y, si no, caemos a HLS.
+    // Por eso NO usamos la llegada del track como señal de éxito: a los 8 s
+    // comprobamos si hay fotogramas nuevos y, si no, caemos a HLS.
     if (webrtcWatchdogRef.current) clearTimeout(webrtcWatchdogRef.current);
     webrtcWatchdogRef.current = setTimeout(() => {
       if (pcRef.current !== pc) return;
-      const v = videoRef.current;
-      if (v && v.videoWidth > 0) return; // WebRTC sí está renderizando vídeo
+      if (framesSeenRef.current) return; // WebRTC sí está pintando vídeo
       // Esperado fuera de la LAN (el ICE sólo anuncia la IP privada): info.
       reportCameraIssue(cameraId, {
         level: 'info',
         stage: 'webrtc',
-        message: `WebRTC sin imagen en 10 s (ICE ${pc.iceConnectionState}) → se pasa a HLS`,
+        message: `WebRTC sin imagen en 8 s (ICE ${pc.iceConnectionState}) → se pasa a HLS`,
       });
       // Solo cuenta como "esta red no llega por WebRTC" si ICE llegó a probar
       // y no conectó. Con ICE en "new" el servidor aún no había respondido
@@ -841,7 +898,7 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
       if (ice === 'checking' || ice === 'failed' || ice === 'disconnected') rememberWebrtcResult(true);
       closePC();
       startHlsStream();
-    }, 10_000);
+    }, 8_000);
 
     pc.addTransceiver('video', { direction: 'recvonly' });
     pc.addTransceiver('audio', { direction: 'recvonly' });
@@ -887,7 +944,7 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
       }
       if (pc.connectionState === 'failed') {
         if (pcRef.current !== pc) return;
-        const hadFrames = video.videoWidth > 0;
+        const hadFrames = framesSeenRef.current;
         reportCameraIssue(cameraId, {
           level: hadFrames ? 'warn' : 'info',
           stage: 'webrtc',
@@ -905,7 +962,8 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
 
-      // Esperar a que ICE gathering termine (máx. 3 s)
+      // Esperar a que ICE gathering termine (máx. 1,5 s: en la LAN el candidato
+      // útil, el de host, sale al momento)
       await new Promise<void>((resolve) => {
         if (pc.iceGatheringState === 'complete') { resolve(); return; }
         const check = () => {
@@ -915,7 +973,7 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
           }
         };
         pc.addEventListener('icegatheringstatechange', check);
-        setTimeout(resolve, 3000);
+        setTimeout(resolve, 1500);
       });
 
       // Guardia: abortar si este PC ya no es el activo (React Strict Mode
@@ -961,21 +1019,21 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
 
       // Fuera de la LAN el único candidato de go2rtc es la IP privada: ICE se
       // queda en "checking" para siempre. En la LAN conecta en <1 s tras la
-      // respuesta, así que si a los 4 s no hay ICE, no esperar los 10 s del
-      // watchdog con la pantalla en negro.
+      // respuesta, así que si a los 3 s no hay ICE, no esperar al watchdog
+      // con la pantalla en negro.
       setTimeout(() => {
         if (pcRef.current !== pc) return;
         const ice = pc.iceConnectionState;
-        if (ice === 'connected' || ice === 'completed' || video.videoWidth > 0) return;
+        if (ice === 'connected' || ice === 'completed' || framesSeenRef.current) return;
         reportCameraIssue(cameraId, {
           level: 'info',
           stage: 'webrtc',
-          message: `ICE sin conectar 4 s después de la respuesta (ICE ${ice}) → se pasa a HLS`,
+          message: `ICE sin conectar 3 s después de la respuesta (ICE ${ice}) → se pasa a HLS`,
         });
         rememberWebrtcResult(true);
         closePC();
         startHlsStream();
-      }, 4_000);
+      }, 3_000);
     } catch (err) {
       if (pcRef.current !== pc) return;
       reportCameraIssue(cameraId, {
@@ -1014,6 +1072,7 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
 
       reportLiveAbandon('Se abrió una grabación');
       closePC();
+      closeHlsBuffer();
       setIsLive(false);
       setPlayingSegment(seg);
       setPlayingIndex(index ?? segments.indexOf(seg));
@@ -1067,7 +1126,7 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
         { once: true },
       );
     },
-    [closePC, segments, reportLiveAbandon],
+    [closePC, closeHlsBuffer, segments, reportLiveAbandon],
   );
 
   // ── Reproducción continua: avanzar al siguiente segmento ──────────────────
@@ -1130,8 +1189,15 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
   const togglePlayback = useCallback(() => {
     const video = videoRef.current;
     if (!video) return;
-    if (video.paused) video.play().catch(() => undefined);
-    else video.pause();
+    if (video.paused) {
+      userPausedRef.current = false;
+      // Al reanudar, el vigilante de congelación cuenta desde ahora.
+      lastFrameAtRef.current = performance.now();
+      video.play().catch(() => undefined);
+    } else {
+      userPausedRef.current = true;
+      video.pause();
+    }
   }, []);
 
   const seekTo = useCallback((time: number) => {
@@ -1211,59 +1277,158 @@ export function CameraModal({ cameraId, cameraName, isTablet, tabletPaired, tabl
   // ── Montar ────────────────────────────────────────────────────────────────
   useEffect(() => {
     initLiveStream();
+    // Cerrar la pestaña o salir de la página no desmonta el componente.
+    window.addEventListener('pagehide', closeHlsBuffer);
     return () => {
+      window.removeEventListener('pagehide', closeHlsBuffer);
       reportLiveAbandon('Se cerró el directo');
       closePC();
+      closeHlsBuffer();
     };
-  }, [initLiveStream, closePC, reportLiveAbandon]);
+  }, [initLiveStream, closePC, closeHlsBuffer, reportLiveAbandon]);
 
-  // ── Watcher de frames reales (fuente de verdad de streamReady) ────────────
-  // Tanto WebRTC como HLS usan el mismo <video>. streamReady (y por tanto el
-  // ocultado del spinner) solo se activa cuando el vídeo tiene dimensiones
-  // (videoWidth>0) y la reproducción avanza — es decir, cuando hay IMAGEN real,
-  // no una pantalla en negro. También cancela los watchdogs de fallback/error.
+  // ── Fotogramas presentados (fuente de verdad de streamReady) ──────────────
+  // Tanto WebRTC como HLS usan el mismo <video>. El directo solo cuenta como
+  // listo cuando se presentan al menos 2 fotogramas nuevos desde que empezó el
+  // intento: ni el tamaño del vídeo, ni la llegada del track, ni un <video> sin
+  // pausar valen (con el HLS de go2rtc todo eso se cumplía con la imagen
+  // congelada). También cancela los watchdogs de fallback/error.
   useEffect(() => {
     if (isTablet) return; // tablet usa <img> con su propio onLoad
     const video = videoRef.current;
     if (!video) return;
-    const onFrames = () => {
-      if (video.videoWidth > 0 && !video.paused) {
-        setStreamReady(true);
-        // Primer fotograma de un directo: queda en el registro cuánto tardó y
-        // por qué vía, para poder comparar casa / fuera sin preguntar.
-        if (!framesSeenRef.current && liveStartRef.current !== null) {
-          const ms = Math.round(performance.now() - liveStartRef.current);
-          const mode = liveModeRef.current;
-          reportCameraIssue(cameraId, {
-            level: 'info',
-            stage: 'player',
-            message: `Directo con imagen por ${mode === 'hls' ? 'HLS' : 'WebRTC'} en ${(ms / 1000).toFixed(1)} s${hlsRetriesRef.current ? ` (tras ${hlsRetriesRef.current} reintentos HLS)` : ''}`,
-            detail: { ms, mode, audio: hasAudioRef.current, hlsRetries: hlsRetriesRef.current },
-          });
-          if (mode === 'webrtc') rememberWebrtcResult(false);
-          liveStartRef.current = null;
-        }
-        framesSeenRef.current = true;
-        hlsRetriesRef.current = 0;
-        if (webrtcWatchdogRef.current) {
-          clearTimeout(webrtcWatchdogRef.current);
-          webrtcWatchdogRef.current = null;
-        }
-        if (hlsWatchdogRef.current) {
-          clearTimeout(hlsWatchdogRef.current);
-          hlsWatchdogRef.current = null;
-        }
+    let stopped = false;
+
+    const markReady = () => {
+      setStreamReady(true);
+      framesSeenRef.current = true;
+      hlsRetriesRef.current = 0;
+      if (webrtcWatchdogRef.current) {
+        clearTimeout(webrtcWatchdogRef.current);
+        webrtcWatchdogRef.current = null;
+      }
+      if (hlsWatchdogRef.current) {
+        clearTimeout(hlsWatchdogRef.current);
+        hlsWatchdogRef.current = null;
+      }
+      const mode = liveModeRef.current;
+      // Primera imagen de un directo: queda en el registro cuánto tardó, por qué
+      // vía y, en HLS, cuánto va por detrás del tiempo real (de las horas de los
+      // segmentos), para poder comparar casa / fuera sin preguntar.
+      if (liveStartRef.current !== null) {
+        const ms = Math.round(performance.now() - liveStartRef.current);
+        const playingDate = mode === 'hls' ? hlsRef.current?.playingDate : null;
+        const delayS = playingDate ? Math.round((Date.now() - playingDate.getTime()) / 100) / 10 : undefined;
+        reportCameraIssue(cameraId, {
+          level: 'info',
+          stage: 'player',
+          message: `Directo con imagen por ${mode === 'hls' ? 'HLS' : 'WebRTC'} en ${(ms / 1000).toFixed(1)} s${delayS !== undefined ? `, ${delayS.toFixed(1)} s por detrás del tiempo real` : ''}${hlsRetriesRef.current ? ` (tras ${hlsRetriesRef.current} reintentos HLS)` : ''}`,
+          detail: { ms, mode, audio: hasAudioRef.current, hlsRetries: hlsRetriesRef.current, ...(delayS !== undefined && { delayS }) },
+        });
+        liveStartRef.current = null;
+      }
+      if (mode === 'webrtc') {
+        rememberWebrtcResult(false);
+        // WebRTC ya da imagen: el buffer HLS que se calentó por si acaso sobra.
+        closeHlsBuffer();
       }
     };
-    video.addEventListener('timeupdate', onFrames);
-    video.addEventListener('playing', onFrames);
-    video.addEventListener('loadeddata', onFrames);
-    return () => {
-      video.removeEventListener('timeupdate', onFrames);
-      video.removeEventListener('playing', onFrames);
-      video.removeEventListener('loadeddata', onFrames);
+
+    const onNewFrames = (n: number) => {
+      presentedFramesRef.current += n;
+      lastFrameAtRef.current = performance.now();
+      if (!isLiveRef.current || framesSeenRef.current) return;
+      if (presentedFramesRef.current - attemptFramesBaseRef.current >= 2) markReady();
     };
-  }, [isTablet, cameraId]);
+
+    type FrameCallbackVideo = HTMLVideoElement & {
+      requestVideoFrameCallback?: (cb: () => void) => number;
+      cancelVideoFrameCallback?: (handle: number) => void;
+    };
+    const v = video as FrameCallbackVideo;
+    const hasFrameCallback = typeof v.requestVideoFrameCallback === 'function';
+    let handle: number | null = null;
+    const onVideoFrame = () => {
+      handle = null;
+      if (stopped) return;
+      onNewFrames(1);
+      handle = v.requestVideoFrameCallback?.(onVideoFrame) ?? null;
+    };
+    if (hasFrameCallback) handle = v.requestVideoFrameCallback?.(onVideoFrame) ?? null;
+
+    // Sin requestVideoFrameCallback: fotogramas decodificados, cada 500 ms (el
+    // contador vuelve a 0 al cambiar de fuente). Con él, se rearma por si un
+    // cambio de fuente hubiera dejado la petición colgada.
+    let lastTotal = -1;
+    const poll = setInterval(() => {
+      if (hasFrameCallback) {
+        if (!video.paused && performance.now() - lastFrameAtRef.current > 2000) {
+          if (handle !== null) v.cancelVideoFrameCallback?.(handle);
+          handle = v.requestVideoFrameCallback?.(onVideoFrame) ?? null;
+        }
+        return;
+      }
+      const total = video.getVideoPlaybackQuality?.().totalVideoFrames;
+      if (total === undefined) return;
+      if (lastTotal >= 0 && total > lastTotal) onNewFrames(total - lastTotal);
+      lastTotal = total;
+    }, hasFrameCallback ? 1000 : 500);
+
+    return () => {
+      stopped = true;
+      clearInterval(poll);
+      if (handle !== null) v.cancelVideoFrameCallback?.(handle);
+    };
+  }, [isTablet, cameraId, closeHlsBuffer]);
+
+  // ── Vigilante de congelación ──────────────────────────────────────────────
+  // Un directo que ya tenía imagen y lleva 6 s sin fotogramas nuevos (sin que
+  // el usuario lo haya pausado y con la página visible) está congelado: se
+  // registra y se reconecta. HLS abre un reproductor nuevo (a la tercera se
+  // muestra el error); WebRTC pasa a HLS.
+  useEffect(() => {
+    if (isTablet) return;
+    const FREEZE_MS = 6_000;
+    // En segundo plano no se pintan fotogramas: al volver, cuenta desde cero.
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') lastFrameAtRef.current = performance.now();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    const timer = setInterval(() => {
+      const video = videoRef.current;
+      if (!video || !framesSeenRef.current || !isLiveRef.current || userPausedRef.current) return;
+      if (document.visibilityState !== 'visible') return;
+      const idleMs = performance.now() - lastFrameAtRef.current;
+      if (idleMs < FREEZE_MS) return;
+
+      const mode = liveModeRef.current;
+      freezeCountRef.current++;
+      const giveUp = mode === 'hls' && freezeCountRef.current >= 3;
+      reportCameraIssue(cameraId, {
+        level: 'warn',
+        stage: 'player',
+        message: `Directo congelado: ${(idleMs / 1000).toFixed(0)} s sin fotogramas nuevos por ${mode === 'hls' ? 'HLS' : 'WebRTC'}${giveUp ? ' — se muestra error al usuario' : ' — se reconecta'}`,
+        detail: { idleMs: Math.round(idleMs), mode, freezes: freezeCountRef.current, ...videoSnapshot(video) },
+      });
+      closePC();
+      framesSeenRef.current = false;
+      setStreamReady(false);
+      if (giveUp) {
+        liveStartRef.current = null;
+        setErrorType('other');
+        setStreamError(tRef.current('connectionError'));
+        return;
+      }
+      liveStartRef.current = performance.now();
+      lastFrameAtRef.current = performance.now();
+      hlsRetriesRef.current = 0;
+      startHlsStream();
+    }, 1000);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [isTablet, cameraId, closePC, startHlsStream]);
 
   // ── Cargar snapshot de fondo al montar ────────────────────────────────────
   useEffect(() => {
