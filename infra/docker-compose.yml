@@ -107,6 +107,7 @@ services:
       WEBAUTHN_RP_NAME: ${WEBAUTHN_RP_NAME}
       WEBAUTHN_ORIGIN: ${WEBAUTHN_ORIGIN}
       TWITCH_MINER_URL: http://twitch-miner:8080
+      TWITCH_WATCHER_URL: http://twitch-watcher:8090
       CUPS_URL: http://cups:631
       PRINTER_URI: ${PRINTER_URI:-}
       VAULTWARDEN_URL: http://vaultwarden:80
@@ -221,6 +222,31 @@ services:
     volumes:
       - ./data/twitch-miner:/app/data
     mem_limit: 400m
+    networks:
+      - internal
+
+  # ── Visor de canales seguidos ────────────────────────────────────────────────
+  # Ve los canales de la lista de seguimiento igual que el minero (cabeceras de
+  # los segmentos y «minuto visto»). Misma imagen que el minero, así que no
+  # descarga nada más. Lee su sesión de sólo lectura para que el token no pase
+  # por la app. Sin puerto publicado: sólo `app` le habla. ~40 MB de RAM.
+  twitch-watcher:
+    image: rangermix/twitch-drops-miner:2.9.0
+    command: ["python", "/watcher/watcher.py"]
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      TZ: Europe/Madrid
+    volumes:
+      - ./twitch-watcher:/watcher:ro
+      - ./data/twitch-miner:/miner-data:ro
+    # El de la imagen apunta al puerto del minero.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/status')"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+    mem_limit: 150m
     networks:
       - internal
 

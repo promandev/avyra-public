@@ -33,6 +33,7 @@ const schema = z.object({
   // Minero de drops de Twitch. Sin esta var la sección de streaming se muestra
   // como "no configurada" en vez de fallar.
   TWITCH_MINER_URL: z.string().url().optional(),
+  TWITCH_WATCHER_URL: z.string().url().optional(),
   // Impresora: el CUPS interno y la URI IPP directa de la impresora (de ahí se
   // leen su estado y la tinta). Sin ellas la sección sale "no configurada".
   CUPS_URL: z.string().url().optional(),

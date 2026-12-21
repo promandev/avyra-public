@@ -170,6 +170,15 @@ export async function register() {
         ALTER TABLE "streaming_miner_snapshot" ADD COLUMN IF NOT EXISTS "viewer_last_at" timestamp with time zone;
         ALTER TABLE "streaming_miner_snapshot" ADD COLUMN IF NOT EXISTS "viewer_last_note" text;
 
+        -- Rotación de juegos y lista de seguidos (0027). Crítico: el panel de
+        -- Streaming lee estas columnas en cada carga.
+        ALTER TABLE "streaming_miner_snapshot" ADD COLUMN IF NOT EXISTS "drops_on" boolean;
+        ALTER TABLE "streaming_miner_snapshot" ADD COLUMN IF NOT EXISTS "included_games" jsonb NOT NULL DEFAULT '[]'::jsonb;
+        ALTER TABLE "streaming_miner_snapshot" ADD COLUMN IF NOT EXISTS "forced_game" text;
+        ALTER TABLE "streaming_miner_snapshot" ADD COLUMN IF NOT EXISTS "followed_channels" jsonb;
+        ALTER TABLE "streaming_miner_snapshot" ADD COLUMN IF NOT EXISTS "follow_sessions" jsonb NOT NULL DEFAULT '{}'::jsonb;
+        ALTER TABLE "streaming_miner_snapshot" ADD COLUMN IF NOT EXISTS "idle_ticks" integer NOT NULL DEFAULT 0;
+
         -- Aviso por categoría (0016). Igual de crítico que push_enabled: están
         -- en el esquema de Drizzle, así que cualquier consulta a users las pide
         -- y sin ellas no se puede ni iniciar sesión.
@@ -553,7 +562,6 @@ export async function register() {
   }
 
   startStreamingAutomation();
-  startStreamingViewer();
   startVacuumSessionTracker();
   startLitterTracker();
   startDeviceAlertTracker();
@@ -562,58 +570,28 @@ export async function register() {
 }
 
 /**
- * Comprobación periódica del minero de drops.
+ * Rotación de juegos del minero y seguimiento de canales, una vez por minuto.
  *
  * Va dentro del proceso y no en cron del anfitrión a propósito: cron obligaría
  * a exponer una ruta con un secreto compartido, y esa ruta manipula una cuenta
- * de Twitch. Aquí no hay superficie nueva que proteger.
- *
- * El tick es barato cuando no hay nada que hacer: una consulta a Twitch y una
- * fila de Postgres. Si la automatización está desarmada, ni eso.
+ * de Twitch. Aquí no hay superficie nueva que proteger. El minuto es también lo
+ * que mantiene vivo el canal del visor, que caduca a los tres. Las pasadas no se
+ * solapan.
  */
 function startStreamingAutomation() {
-  const EVERY_MS = 4 * 60 * 1000;
-
-  // `unref` evita que el temporizador mantenga vivo el proceso al apagarlo.
-  const timer = setInterval(() => {
-    void (async () => {
-      try {
-        const { runAutomationTick } = await import('@/lib/streaming-automation');
-        const result = await runAutomationTick();
-        // Sólo se registran las decisiones, no los "sin novedad", para no
-        // llenar los logs de ruido cada cuatro minutos.
-        if (result.action === 'started' || result.action === 'stopped') {
-          console.log(`[streaming] ${result.action}: ${result.note}`);
-        }
-      } catch (err) {
-        console.error('[streaming] Tick failed:', err instanceof Error ? err.message : err);
-      }
-    })();
-  }, EVERY_MS);
-
-  timer.unref?.();
-  console.log('[streaming] Automation scheduler started');
-}
-
-/**
- * «Viendo ahora»: un minuto visto al canal seguido cada 59 s, el mismo ritmo
- * que usa el minero de drops. Apagado, cada pasada es una sola lectura de la
- * fila de estado. Las pasadas no se solapan: con Twitch lento, dos a la vez
- * contarían el mismo minuto dos veces.
- */
-function startStreamingViewer() {
-  const EVERY_MS = 59 * 1000;
+  const EVERY_MS = 60 * 1000;
   let running = false;
 
+  // `unref` evita que el temporizador mantenga vivo el proceso al apagarlo.
   const timer = setInterval(() => {
     if (running) return;
     running = true;
     void (async () => {
       try {
-        const { runViewerTick } = await import('@/lib/streaming-viewer');
-        await runViewerTick();
+        const { runAutomationTick } = await import('@/lib/streaming-automation');
+        await runAutomationTick();
       } catch (err) {
-        console.error('[streaming] Viewer tick failed:', err instanceof Error ? err.message : err);
+        console.error('[streaming] Tick failed:', err instanceof Error ? err.message : err);
       } finally {
         running = false;
       }
@@ -621,7 +599,7 @@ function startStreamingViewer() {
   }, EVERY_MS);
 
   timer.unref?.();
-  console.log('[streaming] Viewer started');
+  console.log('[streaming] Automation scheduler started');
 }
 
 /**

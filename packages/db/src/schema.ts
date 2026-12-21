@@ -554,6 +554,21 @@ export const cameraDiagLog = pgTable(
  * El visor propio («Viendo ahora») es independiente del minero de drops: ve al
  * canal seguido mandando minutos vistos, juegue a lo que juegue.
  */
+/** Lo que se recuerda de un canal seguido entre comprobaciones. */
+export interface FollowSessionRow {
+  live: boolean;
+  /** `stream.id` de Twitch de la emisión a la que se refiere el resto. */
+  streamId?: string;
+  channelId?: number;
+  startedAt?: string;
+  gameName?: string | null;
+  gameId?: string | null;
+  joinAfterMin?: number;
+  leaveAfterMin?: number;
+  /** Mando a mano; vale sólo para esta emisión. */
+  manual?: 'on' | 'off';
+}
+
 export const streamingMinerSnapshot = pgTable('streaming_miner_snapshot', {
   id: text('id').primaryKey(),
 
@@ -590,6 +605,25 @@ export const streamingMinerSnapshot = pgTable('streaming_miner_snapshot', {
   viewerMinutes: integer('viewer_minutes').notNull().default(0),
   viewerLastAt: timestamp('viewer_last_at', { withTimezone: true }),
   viewerLastNote: text('viewer_last_note'),
+
+  // ── Rotación de juegos ───────────────────────────────────────────────────
+  /** Minado encendido. `null`: todavía no se ha deducido de la lista del minero. */
+  dropsOn: boolean('drops_on'),
+  /** Juegos sin vincular (insignias o emoticonos) que el usuario ha marcado. */
+  includedGames: jsonb('included_games').$type<string[]>().notNull().default([]),
+  /** Juego que va el primero hasta que no le quede nada. */
+  forcedGame: text('forced_game'),
+
+  // ── Lista de canales seguidos ────────────────────────────────────────────
+  /** Por orden de prioridad. `null`: vale el canal único anterior. */
+  followedChannels: jsonb('followed_channels').$type<string[]>(),
+  /** Por canal: estado, tramos sorteados de la emisión y mando a mano. */
+  followSessions: jsonb('follow_sessions')
+    .$type<Record<string, FollowSessionRow>>()
+    .notNull()
+    .default({}),
+  /** Comprobaciones seguidas con el minero sin ver nada. */
+  idleTicks: integer('idle_ticks').notNull().default(0),
 
   // ── Diagnóstico para la interfaz ─────────────────────────────────────────
   lastTickAt: timestamp('last_tick_at', { withTimezone: true }),

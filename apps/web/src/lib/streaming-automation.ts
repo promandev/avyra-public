@@ -1,46 +1,40 @@
 import 'server-only';
 import { randomInt } from 'node:crypto';
-import { and, eq, isNull, ne, or } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 
 import { getDb, streamingMinerSnapshot } from '@pradomotica/db';
-import { getLiveStream, TwitchLookupError } from './twitch-live';
-import { minerRequest, MinerUnavailableError, type MinerChannel } from './twitch-miner';
+import {
+  followList,
+  JOIN_WINDOW_MIN,
+  LEAVE_WINDOW_MIN,
+  nextIdleTicks,
+  pickChannel,
+  updateSessions,
+  type Lookup,
+  type Pick,
+  type Sessions,
+} from './streaming-follow';
+import { listChange, planRotation } from './streaming-rotation';
+import { getLiveStream } from './twitch-live';
+import { minerRequest, type MinerCampaign, type MinerStatus } from './twitch-miner';
+import { setWatcherTarget } from './twitch-watcher';
 
 /**
- * Automatiza «Viendo ahora», el visor propio del canal seguido, para que el
- * patrón no cante.
+ * Lo que la sección Streaming hace sola, una vez por minuto:
  *
- * Reglas, sorteadas UNA vez por emisión y guardadas en BD:
- *  - Encender en un instante al azar entre la primera y la segunda hora.
- *  - Apagar en un instante al azar entre la cuarta y la quinta hora.
- *  - Apagar antes si el canal cierra la emisión.
+ *  1. Rotación: mantiene la lista de juegos del minero ordenada por caducidad.
+ *  2. Seguimiento: si el minero no está viendo nada, pone al visor a ver al
+ *     primer canal de la lista que toque.
  *
- * No toca el minero de drops: seguir a alguien y minar drops son cosas
- * independientes. Antes esta automatización encendía el minero con el juego del
- * canal seguido, así que no se podía ver a esa persona si no jugaba a algo con
- * drops, ni minar drops de otro juego mientras tanto.
- *
- * El sorteo se persiste a propósito. Si se resortease en cada comprobación, la
- * probabilidad efectiva dependería de la frecuencia del temporizador y un
- * reinicio del contenedor movería la hora elegida a mitad de emisión.
- *
- * Entrar y salir se reclaman con un UPDATE condicionado, no leyendo y luego
- * escribiendo: el temporizador y el botón «Comprobar ahora» pueden coincidir, y
- * con lectura previa ambos veían `joined_at` a null y entraban dos veces.
+ * Las reglas puras están en `streaming-rotation.ts` y `streaming-follow.ts`.
  */
 
 const ROW_ID = 'default';
 
-const JOIN_WINDOW_MIN = [60, 120] as const;
-const LEAVE_WINDOW_MIN = [240, 300] as const;
-
-/** Reintentos al fijar canal: el minero tarda un poco en descubrirlo. */
-const SELECT_ATTEMPTS = 3;
-const SELECT_DELAY_MS = 2000;
+/** Estados del minero en los que el inventario está a medio cargar. */
+const LOADING_STATUS = /^(Initializ|Fetching|Adding campaigns)/i;
 
 export type AutomationState = typeof streamingMinerSnapshot.$inferSelect;
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Lee la fila única, creándola vacía la primera vez. */
 export async function getAutomationState(): Promise<AutomationState> {
@@ -82,248 +76,216 @@ export async function patchAutomationState(
   return row;
 }
 
-/** Marca la entrada de la sesión. False si otra comprobación ya la marcó. */
-async function claimJoin(sessionKey: string, at: Date): Promise<boolean> {
-  const rows = await getDb()
-    .update(streamingMinerSnapshot)
-    .set({ joinedAt: at, viewerOn: true, updatedAt: at })
-    .where(
-      and(
-        eq(streamingMinerSnapshot.id, ROW_ID),
-        eq(streamingMinerSnapshot.sessionKey, sessionKey),
-        isNull(streamingMinerSnapshot.joinedAt),
-        isNull(streamingMinerSnapshot.finishedAt),
-      ),
-    )
-    .returning({ id: streamingMinerSnapshot.id });
-  return rows.length > 0;
-}
-
-/** Marca el cierre de la sesión. False si otra comprobación ya lo marcó. */
-async function claimFinish(sessionKey: string, at: Date, stopViewer: boolean): Promise<boolean> {
-  const rows = await getDb()
-    .update(streamingMinerSnapshot)
-    .set({ finishedAt: at, ...(stopViewer ? { viewerOn: false } : {}), updatedAt: at })
-    .where(
-      and(
-        eq(streamingMinerSnapshot.id, ROW_ID),
-        eq(streamingMinerSnapshot.sessionKey, sessionKey),
-        isNull(streamingMinerSnapshot.finishedAt),
-      ),
-    )
-    .returning({ id: streamingMinerSnapshot.id });
-  return rows.length > 0;
-}
-
-// ─── Encendido y apagado del minero de drops ─────────────────────────────────
-
-/** True si el minero está vigilando algún juego ahora mismo. */
-export async function isMining(): Promise<boolean> {
-  const { data } = await minerRequest<{ games_to_watch?: string[] }>('settings');
-  return (data?.games_to_watch?.length ?? 0) > 0;
-}
-
 /**
- * Apaga: memoriza qué vigilaba y vacía la lista de juegos. El contenedor sigue
- * vivo y con la sesión de Twitch abierta, pero deja de acumular minutos.
+ * Cambia la fila con ella bloqueada: el temporizador y los botones pueden
+ * coincidir, y así ninguno pisa lo del otro ni se sortea dos veces.
  */
-export async function stopMining(): Promise<void> {
-  const { data } = await minerRequest<{ games_to_watch?: string[] }>('settings');
-  const games = data?.games_to_watch ?? [];
-
-  // Sólo pisamos el recuerdo si había algo que recordar: apagar dos veces
-  // seguidas no debe borrar el juego memorizado.
-  if (games.length > 0) {
-    await patchAutomationState({ targetGames: games });
-  }
-
-  await minerRequest('settings', { method: 'POST', body: { games_to_watch: [] } });
-}
-
-/**
- * Enciende vigilando `games`, y fija `channelId` si llega a estar disponible.
- * Devuelve si consiguió fijar ese canal concreto.
- */
-export async function startMining(games: string[], channelId?: number | null): Promise<boolean> {
-  if (games.length === 0) throw new Error('No hay ningún juego que vigilar');
-
-  await patchAutomationState({ targetGames: games });
-  await minerRequest('settings', { method: 'POST', body: { games_to_watch: games } });
-
-  if (!channelId) return false;
-
-  // El minero puebla su lista de canales al cambiar el juego vigilado, así que
-  // el canal no existe para él hasta un instante después.
-  for (let i = 0; i < SELECT_ATTEMPTS; i++) {
-    await sleep(SELECT_DELAY_MS);
-    try {
-      const { data } = await minerRequest<{ channels?: MinerChannel[] }>('channels');
-      const match = data?.channels?.find((c) => c.id === channelId && c.online);
-      if (!match) continue;
-      await minerRequest('channels/select', {
-        method: 'POST',
-        body: { channel_id: channelId },
-      });
-      return true;
-    } catch (err) {
-      if (err instanceof MinerUnavailableError) throw err;
-    }
-  }
-  // Sin canal fijado sigue minando en automático, que es mejor que nada.
-  return false;
-}
-
-// ─── El tick de la automatización ────────────────────────────────────────────
-
-export interface TickResult {
-  action: 'none' | 'started' | 'stopped' | 'skipped';
-  note: string;
-  /** Minutos que lleva la emisión, si está en directo. */
-  elapsedMin?: number;
-  joinAfterMin?: number | null;
-  leaveAfterMin?: number | null;
-}
-
-/**
- * Una comprobación. Pensada para llamarse cada pocos minutos.
- * Nunca lanza por un fallo puntual de red: lo anota y deja el estado como
- * estaba, porque cortar una sesión buena por un timeout sería peor.
- */
-export async function runAutomationTick(): Promise<TickResult> {
-  const state = await getAutomationState();
-
-  const finish = async (result: TickResult): Promise<TickResult> => {
-    await patchAutomationState({ lastTickAt: new Date(), lastTickNote: result.note });
-    return result;
-  };
-
-  if (!state.autoEnabled) {
-    return finish({ action: 'skipped', note: 'Automatización desactivada' });
-  }
-  if (!state.preferredChannelName) {
-    return finish({ action: 'skipped', note: 'Falta indicar a quién seguir' });
-  }
-
-  let live;
-  try {
-    live = await getLiveStream(state.preferredChannelName);
-  } catch (err) {
-    const reason = err instanceof TwitchLookupError ? err.message : String(err);
-    // Un fallo de consulta NO es una emisión apagada. Se deja todo como está.
-    return finish({ action: 'none', note: `No se pudo consultar Twitch: ${reason}` });
-  }
-
-  const now = new Date();
-
-  // ── El canal está apagado ──────────────────────────────────────────────────
-  if (!live) {
-    // Sólo se apaga lo que encendió la automatización. Si se tomó el control a
-    // mano (`finishedAt` puesto sin haber entrado), se respeta.
-    const wasWatching = state.joinedAt !== null && state.finishedAt === null;
-    await patchAutomationState({
-      sessionKey: null,
-      sessionStartedAt: null,
-      joinAfterMin: null,
-      leaveAfterMin: null,
-      joinedAt: null,
-      finishedAt: null,
-      ...(wasWatching ? { viewerOn: false } : {}),
-    });
-    return finish({
-      action: wasWatching ? 'stopped' : 'none',
-      note: wasWatching
-        ? `${state.preferredChannelName} cerró la emisión, «Viendo ahora» apagado`
-        : `${state.preferredChannelName} no está emitiendo`,
-    });
-  }
-
-  // ── Emisión nueva: se sortean los tramos ───────────────────────────────────
-  // Condicionado a que la sesión guardada sea otra, para que dos comprobaciones
-  // simultáneas no sorteen dos veces y la hora mostrada salte.
-  let current = state;
-  if (state.sessionKey !== live.streamId) {
-    const [opened] = await getDb()
+export async function updateAutomationState(
+  change: (state: AutomationState) => Partial<AutomationState>,
+): Promise<AutomationState> {
+  await getAutomationState();
+  return getDb().transaction(async (tx) => {
+    const [state] = await tx
+      .select()
+      .from(streamingMinerSnapshot)
+      .where(eq(streamingMinerSnapshot.id, ROW_ID))
+      .for('update');
+    if (!state) throw new Error('El estado del minero desapareció al actualizarlo');
+    const [row] = await tx
       .update(streamingMinerSnapshot)
-      .set({
-        sessionKey: live.streamId,
-        sessionStartedAt: live.startedAt,
-        // randomInt excluye el límite superior, de ahí el +1.
-        joinAfterMin: randomInt(JOIN_WINDOW_MIN[0], JOIN_WINDOW_MIN[1] + 1),
-        leaveAfterMin: randomInt(LEAVE_WINDOW_MIN[0], LEAVE_WINDOW_MIN[1] + 1),
-        joinedAt: null,
-        finishedAt: null,
-        preferredChannelId: live.channelId,
-        updatedAt: now,
-      })
-      .where(
-        and(
-          eq(streamingMinerSnapshot.id, ROW_ID),
-          or(
-            isNull(streamingMinerSnapshot.sessionKey),
-            ne(streamingMinerSnapshot.sessionKey, live.streamId),
-          ),
-        ),
-      )
+      .set({ ...change(state), updatedAt: new Date() })
+      .where(eq(streamingMinerSnapshot.id, ROW_ID))
       .returning();
-    current = opened ?? (await getAutomationState());
-  }
-
-  const sessionKey = live.streamId;
-  const startedAt = current.sessionStartedAt ?? live.startedAt;
-  const elapsedMin = Math.floor((now.getTime() - startedAt.getTime()) / 60000);
-  const joinAfter = current.joinAfterMin ?? JOIN_WINDOW_MIN[1];
-  const leaveAfter = current.leaveAfterMin ?? LEAVE_WINDOW_MIN[1];
-  const common = { elapsedMin, joinAfterMin: joinAfter, leaveAfterMin: leaveAfter };
-
-  if (current.finishedAt) {
-    return finish({
-      ...common,
-      action: 'none',
-      note: 'Emisión ya atendida o tomada a mano, se espera a la siguiente',
-    });
-  }
-
-  // ── Toca salir ─────────────────────────────────────────────────────────────
-  if (elapsedMin >= leaveAfter) {
-    if (!current.joinedAt) {
-      // Llegamos tarde a esta emisión: encender para apagar acto seguido no
-      // tiene sentido, así que la damos por cerrada sin tocar el visor.
-      await claimFinish(sessionKey, now, false);
-      return finish({
-        ...common,
-        action: 'none',
-        note: `La emisión ya pasaba de ${Math.floor(leaveAfter / 60)} h al armar, se deja pasar`,
-      });
-    }
-    // Quien pierde la carrera no anota nada: la nota buena es la del ganador.
-    if (!(await claimFinish(sessionKey, now, true))) {
-      return { ...common, action: 'none', note: 'Otra comprobación ya se encargó de salir' };
-    }
-    return finish({
-      ...common,
-      action: 'stopped',
-      note: `«Viendo ahora» apagado a las ${Math.floor(elapsedMin / 60)} h ${elapsedMin % 60} min de emisión`,
-    });
-  }
-
-  // ── Toca entrar ────────────────────────────────────────────────────────────
-  if (!current.joinedAt && elapsedMin >= joinAfter) {
-    if (!(await claimJoin(sessionKey, now))) {
-      return { ...common, action: 'none', note: 'Otra comprobación ya se encargó de entrar' };
-    }
-    return finish({
-      ...common,
-      action: 'started',
-      note: `«Viendo ahora» encendido para ${live.login} a los ${elapsedMin} min de emisión`,
-    });
-  }
-
-  // ── Ni una cosa ni la otra ─────────────────────────────────────────────────
-  return finish({
-    ...common,
-    action: 'none',
-    note: current.joinedAt
-      ? `Viendo, se apagará a los ${leaveAfter} min (van ${elapsedMin})`
-      : `Esperando a los ${joinAfter} min de emisión (van ${elapsedMin})`,
+    return row ?? state;
   });
+}
+
+// ─── Rotación ────────────────────────────────────────────────────────────────
+
+/** Juegos que tiene ahora el minero, o `null` si no contesta. */
+export async function getMinerGames(): Promise<string[] | null> {
+  try {
+    const { status, data } = await minerRequest<{ games_to_watch?: string[] }>('settings');
+    return status < 400 ? (data?.games_to_watch ?? []) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function getMinerStatus(): Promise<MinerStatus | null> {
+  try {
+    const { status, data } = await minerRequest<MinerStatus>('status');
+    return status < 400 ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Canal que está viendo el minero de drops, según su texto de estado. */
+export function minerWatchingLogin(status: MinerStatus | null): string | null {
+  const name = /Watching:?\s+(.+?)(?:\s+for\s+.+)?$/i.exec(status?.status ?? '')?.[1];
+  return name ? name.trim().toLowerCase() : null;
+}
+
+async function syncRotationOnce(): Promise<void> {
+  let state = await getAutomationState();
+  const current = await getMinerGames();
+  if (current === null) return;
+
+  if (state.dropsOn === null) {
+    // Primera vez: encendido si el minero ya tenía algo que vigilar.
+    state = await patchAutomationState({ dropsOn: current.length > 0 });
+  }
+
+  let desired: string[] = [];
+  if (state.dropsOn) {
+    const status = await getMinerStatus();
+    if (!status || LOADING_STATUS.test(status.status)) return;
+
+    const { data } = await minerRequest<{ campaigns?: MinerCampaign[] }>('campaigns');
+    const plan = planRotation(data?.campaigns ?? [], {
+      included: state.includedGames,
+      forced: state.forcedGame,
+    });
+    if (!plan) return;
+
+    if (state.forcedGame && !plan.forced) {
+      // Condicionado: si entre tanto se ha forzado otro, ése se respeta.
+      await getDb()
+        .update(streamingMinerSnapshot)
+        .set({ forcedGame: null, updatedAt: new Date() })
+        .where(
+          and(
+            eq(streamingMinerSnapshot.id, ROW_ID),
+            eq(streamingMinerSnapshot.forcedGame, state.forcedGame),
+          ),
+        );
+      console.log(`[streaming] ${state.forcedGame} ya no tiene nada, se suelta el forzado`);
+    }
+    desired = plan.games;
+  }
+
+  const change = listChange(current, desired);
+  if (!change) return;
+
+  const { status } = await minerRequest('settings', {
+    method: 'POST',
+    body: { games_to_watch: change.games },
+  });
+  if (status >= 400) throw new Error(`El minero rechazó la lista de juegos (HTTP ${status})`);
+  if (change.exitManual) {
+    await minerRequest('mode/exit-manual', { method: 'POST', body: {} });
+  }
+  console.log(`[streaming] Juegos del minero: ${change.games.join(', ') || 'ninguno'}`);
+}
+
+let rotationQueue: Promise<unknown> = Promise.resolve();
+
+/** Deja la lista del minero como debe. Las llamadas van de una en una. */
+export function syncRotation(): Promise<void> {
+  const run = rotationQueue.then(syncRotationOnce);
+  rotationQueue = run.catch(() => undefined);
+  return run;
+}
+
+// ─── Seguimiento ─────────────────────────────────────────────────────────────
+
+async function lookup(login: string): Promise<Lookup> {
+  try {
+    const live = await getLiveStream(login);
+    return live ? { status: 'live', ...live } : { status: 'offline' };
+  } catch {
+    return { status: 'unknown' };
+  }
+}
+
+const drawMarks = () => ({
+  // randomInt excluye el límite superior, de ahí el +1.
+  joinAfterMin: randomInt(JOIN_WINDOW_MIN[0], JOIN_WINDOW_MIN[1] + 1),
+  leaveAfterMin: randomInt(LEAVE_WINDOW_MIN[0], LEAVE_WINDOW_MIN[1] + 1),
+});
+
+/** A quién toca ver según lo guardado. */
+export function currentPick(state: AutomationState, now = new Date()): Pick | null {
+  return pickChannel({
+    order: followList(state.followedChannels, state.preferredChannelName),
+    sessions: state.followSessions,
+    armed: state.autoEnabled,
+    idleTicks: state.idleTicks,
+    now,
+  });
+}
+
+/** Último canal que se le ha pedido al visor, para anotar sólo los cambios. */
+let pointed: string | null = null;
+
+/** Le dice al visor a quién ver, o que no vea a nadie. */
+async function pointWatcher(state: AutomationState, miner: MinerStatus | null): Promise<Pick | null> {
+  const pick = currentPick(state);
+  const row = pick ? state.followSessions[pick.login] : undefined;
+  // Si el minero ya está en ese canal sus minutos cuentan: duplicar sólo
+  // gastaría uno de los dos canales que Twitch acredita a la vez.
+  const duplicated = pick !== null && minerWatchingLogin(miner) === pick.login;
+  const login = pick && !duplicated ? pick.login : null;
+  if (login !== pointed) {
+    pointed = login;
+    console.log(`[streaming] Visor: ${login ?? 'nadie'}`);
+  }
+
+  await setWatcherTarget(
+    pick && !duplicated && row?.streamId && row.channelId
+      ? {
+          login: pick.login,
+          channelId: row.channelId,
+          streamId: row.streamId,
+          gameName: row.gameName ?? null,
+          gameId: row.gameId ?? null,
+        }
+      : null,
+  );
+  return pick;
+}
+
+/**
+ * Consulta los canales seguidos y apunta el visor. `countIdle` sólo lo pone el
+ * temporizador: pulsar dos veces «Comprobar» no son dos comprobaciones de que
+ * el minero lleva rato parado.
+ */
+export async function runFollowStep({ countIdle }: { countIdle: boolean }): Promise<Pick | null> {
+  const initial = await getAutomationState();
+  const order = followList(initial.followedChannels, initial.preferredChannelName);
+  const [miner, results] = await Promise.all([
+    getMinerStatus(),
+    Promise.all(order.map(async (login) => [login, await lookup(login)] as const)),
+  ]);
+  const lookups: Record<string, Lookup> = Object.fromEntries(results);
+  const mining = minerWatchingLogin(miner) !== null;
+
+  const state = await updateAutomationState((row) => {
+    // La lista puede haber cambiado mientras se consultaba.
+    const list = followList(row.followedChannels, row.preferredChannelName);
+    const sessions: Sessions = updateSessions(list, row.followSessions, lookups, drawMarks);
+    return {
+      followSessions: sessions,
+      idleTicks: mining ? 0 : countIdle ? nextIdleTicks(row.idleTicks, false) : row.idleTicks,
+      lastTickAt: new Date(),
+    };
+  });
+
+  return pointWatcher(state, miner);
+}
+
+/** Aplica al momento un cambio hecho a mano, sin volver a consultar Twitch. */
+export async function applyFollow(): Promise<Pick | null> {
+  return pointWatcher(await getAutomationState(), await getMinerStatus());
+}
+
+/** La comprobación completa. Un fallo del minero no impide seguir canales. */
+export async function runAutomationTick({ countIdle = true } = {}): Promise<Pick | null> {
+  try {
+    await syncRotation();
+  } catch (err) {
+    console.error('[streaming] Rotation failed:', err instanceof Error ? err.message : err);
+  }
+  return runFollowStep({ countIdle });
 }

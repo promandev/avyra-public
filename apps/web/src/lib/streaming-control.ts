@@ -2,15 +2,32 @@ import 'server-only';
 import { randomInt } from 'node:crypto';
 
 import {
+  applyFollow,
+  currentPick,
   getAutomationState,
+  getMinerGames,
   patchAutomationState,
-  startMining,
-  stopMining,
-  type AutomationState,
+  runFollowStep,
+  syncRotation,
+  updateAutomationState,
 } from './streaming-automation';
+import {
+  addChannel,
+  elapsedMin,
+  followList,
+  IDLE_TICKS,
+  MAX_FOLLOWED,
+  moveChannel,
+  phaseOf,
+  removeChannel,
+  setManual,
+  type Phase,
+} from './streaming-follow';
+import { sameGame } from './streaming-rotation';
 import { isCampaignMinable } from './twitch-drops';
 import { getLiveStream, TwitchLookupError } from './twitch-live';
 import { minerRequest, type MinerCampaign, type MinerChannel } from './twitch-miner';
+import { getWatcherStatus } from './twitch-watcher';
 
 /**
  * Órdenes manuales de la sección Streaming.
@@ -20,20 +37,13 @@ import { minerRequest, type MinerCampaign, type MinerChannel } from './twitch-mi
  * panel sondeándose cada pocos segundos, un clic esperaba a que acabase el
  * sondeo en curso y parecía que el botón no respondía.
  *
- * Hay dos mandos independientes:
- *  - El minero de drops: qué juego se mina y en qué canal.
- *  - El seguimiento: ver a una persona concreta con el visor propio, juegue a
- *    lo que juegue. Encender o apagar «Viendo ahora» a mano toma el control
- *    hasta la próxima emisión, para que la automatización no lo deshaga.
- *
- * Las órdenes del minero de drops ya no tocan el seguimiento, y viceversa.
+ * Los drops (qué juegos se minan) y el seguimiento (a quién se ve) se mandan
+ * por separado.
  */
 
 /** Cuánto se espera a que el minero descubra canales del juego elegido. */
 const CHANNEL_WAIT_MS = 15_000;
 const CHANNEL_POLL_MS = 1_500;
-
-const MANUAL_NOTE = 'Control manual hasta la próxima emisión del canal seguido';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -48,55 +58,78 @@ export class ControlError extends Error {
   }
 }
 
+export interface FollowedChannel {
+  login: string;
+  phase: Phase;
+  /** Minutos que lleva la emisión. */
+  elapsedMin: number | null;
+  joinAfterMin: number | null;
+  leaveAfterMin: number | null;
+  manual: 'on' | 'off' | null;
+}
+
 export interface StreamingPanel {
   /** False si el contenedor del minero no contesta. */
   minerOk: boolean;
-  /** Juegos que vigila el minero ahora mismo. Vacío equivale a apagado. */
+  /** Juegos que tiene el minero ahora mismo, por orden de preferencia. */
   minerGames: string[];
   mining: boolean;
+  includedGames: string[];
+  forcedGame: string | null;
   autoEnabled: boolean;
-  targetChannel: string | null;
-  joinAfterMin: number | null;
-  leaveAfterMin: number | null;
-  joinedAt: string | null;
-  finishedAt: string | null;
+  /** El minero lleva rato sin ver nada, así que el seguimiento puede entrar. */
+  idle: boolean;
+  follow: FollowedChannel[];
+  /** A quién está viendo el visor ahora. */
+  watching: { login: string; manual: boolean; minutes: number } | null;
+  /** `ok` a false si el visor no contesta; `error` es su código de fallo. */
+  watcher: { ok: boolean; error: string | null };
   lastTickAt: string | null;
-  lastTickNote: string | null;
-  /** «Viendo ahora»: el visor propio del canal seguido está encendido. */
-  viewerOn: boolean;
-  viewerLastAt: string | null;
-  viewerLastNote: string | null;
 }
 
 export async function getPanel(): Promise<StreamingPanel> {
-  const state = await getAutomationState();
+  const [state, games, watcher] = await Promise.all([
+    getAutomationState(),
+    getMinerGames(),
+    getWatcherStatus(),
+  ]);
+  const now = new Date();
+  const minerGames = games ?? [];
+  // Si falla sin haber acreditado nada, no se anuncia como visto.
+  const seeing = watcher?.target && !(watcher.error && watcher.minutes === 0) ? watcher : null;
 
-  let minerOk = false;
-  let minerGames: string[] = [];
-  try {
-    const { status, data } = await minerRequest<{ games_to_watch?: string[] }>('settings');
-    minerOk = status < 400;
-    minerGames = minerOk ? (data?.games_to_watch ?? []) : [];
-  } catch {
-    // Minero caído: el panel se pinta igual, con los mandos que dependen de él
-    // deshabilitados, en vez de dejar la sección entera sin responder.
-  }
+  const follow = followList(state.followedChannels, state.preferredChannelName).map((login) => {
+    const row = state.followSessions[login];
+    const live = row?.live === true;
+    return {
+      login,
+      phase: phaseOf(row, now),
+      elapsedMin: live ? elapsedMin(row, now) : null,
+      joinAfterMin: live ? (row.joinAfterMin ?? null) : null,
+      leaveAfterMin: live ? (row.leaveAfterMin ?? null) : null,
+      manual: live ? (row.manual ?? null) : null,
+    };
+  });
 
   return {
-    minerOk,
+    // Con el minero caído el panel se pinta igual, con sus mandos deshabilitados.
+    minerOk: games !== null,
     minerGames,
-    mining: minerGames.length > 0,
+    mining: state.dropsOn ?? minerGames.length > 0,
+    includedGames: state.includedGames,
+    forcedGame: state.forcedGame,
     autoEnabled: state.autoEnabled,
-    targetChannel: state.preferredChannelName,
-    joinAfterMin: state.joinAfterMin,
-    leaveAfterMin: state.leaveAfterMin,
-    joinedAt: state.joinedAt?.toISOString() ?? null,
-    finishedAt: state.finishedAt?.toISOString() ?? null,
+    idle: state.idleTicks >= IDLE_TICKS,
+    follow,
+    watching: seeing?.target
+      ? {
+          login: seeing.target,
+          manual: currentPick(state, now)?.manual ?? false,
+          minutes: seeing.minutes,
+        }
+      : null,
+    watcher: { ok: watcher !== null, error: watcher?.error ?? null },
     lastTickAt: state.lastTickAt?.toISOString() ?? null,
-    lastTickNote: state.lastTickNote,
-    viewerOn: state.viewerOn,
-    viewerLastAt: state.viewerLastAt?.toISOString() ?? null,
-    viewerLastNote: state.viewerLastNote,
   };
 }
 
@@ -113,99 +146,60 @@ async function minerPost<T>(path: string, body: unknown = {}): Promise<T | null>
   return data;
 }
 
-/**
- * Cierra para la automatización la emisión en curso del canal seguido, de modo
- * que no encienda ni apague «Viendo ahora» por encima de lo hecho a mano.
- */
-async function takeManualControl(state: AutomationState): Promise<void> {
-  const now = new Date();
-
-  if (state.sessionKey) {
-    if (!state.finishedAt) {
-      await patchAutomationState({ finishedAt: now, lastTickNote: MANUAL_NOTE });
-    }
-    return;
-  }
-
-  // Armada pero sin sesión registrada todavía: si ya está emitiendo, se registra
-  // esa emisión como cerrada para que el siguiente tick no la abra.
-  if (!state.autoEnabled || !state.preferredChannelName) return;
-  try {
-    const live = await getLiveStream(state.preferredChannelName);
-    if (!live) return;
-    await patchAutomationState({
-      sessionKey: live.streamId,
-      sessionStartedAt: live.startedAt,
-      joinAfterMin: null,
-      leaveAfterMin: null,
-      joinedAt: null,
-      finishedAt: now,
-      lastTickNote: MANUAL_NOTE,
-    });
-  } catch {
-    // Sin respuesta de Twitch no hay sesión que proteger todavía.
-  }
-}
-
 // ─── Minero de drops ─────────────────────────────────────────────────────────
 
-/**
- * Mina un juego: lo pone como único vigilado y fija un canal al azar entre los
- * que emiten con drops activos. Si `preferChannelId` está entre ellos, gana.
- */
-export async function startGame(
-  game: string,
-  preferChannelId?: number | null,
-): Promise<{ game: string; channel: string | null }> {
-  const wanted = game.trim().toLowerCase();
+/** Nombre del juego tal cual lo publica Twitch, si hay algo que minar en él. */
+async function minableGame(game: string): Promise<string> {
+  const wanted = game.trim();
   if (!wanted) throw new ControlError('Falta indicar el juego');
 
-  const { data: inventory } = await minerRequest<{ campaigns?: MinerCampaign[] }>('campaigns');
-  const campaigns = (inventory?.campaigns ?? []).filter(
-    (c) => c.game_name.toLowerCase() === wanted,
-  );
+  const { data } = await minerRequest<{ campaigns?: MinerCampaign[] }>('campaigns');
+  const campaigns = (data?.campaigns ?? []).filter((c) => sameGame(c.game_name, wanted));
   const [first] = campaigns;
-  if (!first) throw new ControlError(`El minero no tiene campañas de ${game.trim()}`, 404);
+  if (!first) throw new ControlError(`El minero no tiene campañas de ${wanted}`, 404);
   if (!campaigns.some(isCampaignMinable)) {
     throw new ControlError(
       `Las campañas de ${first.game_name} exigen vincular la cuenta con el juego antes de minar`,
       409,
     );
   }
-  // El minero compara nombres sin mayúsculas, pero se le manda el nombre tal
-  // cual lo publica Twitch para que la interfaz lo reconozca como "Minando".
-  const name = first.game_name;
+  return first.game_name;
+}
 
-  await patchAutomationState({ targetGames: [name] });
-  await minerPost('settings', { games_to_watch: [name] });
+export async function setPower(on: boolean): Promise<{ on: boolean; game: string | null }> {
+  await getAutomationState();
+  await patchAutomationState({ dropsOn: on });
+  if (!on) await minerPost('mode/exit-manual');
+  await syncRotation();
+  const games = await getMinerGames();
+  return { on, game: games?.[0] ?? null };
+}
 
-  const deadline = Date.now() + CHANNEL_WAIT_MS;
-  while (Date.now() < deadline) {
-    await sleep(CHANNEL_POLL_MS);
-    const { data } = await minerRequest<{ channels?: MinerChannel[] }>('channels');
-    const candidates = (data?.channels ?? []).filter(
-      (c) => c.online && c.drops_enabled && c.game?.toLowerCase() === wanted,
-    );
-    if (candidates.length === 0) continue;
+/** Marca o desmarca un juego de insignias o emoticonos para la rotación. */
+export async function setIncluded(
+  game: string,
+  included: boolean,
+): Promise<{ game: string; included: boolean }> {
+  const name = included ? await minableGame(game) : game.trim();
+  await updateAutomationState((state) => {
+    const rest = state.includedGames.filter((g) => !sameGame(g, name));
+    return { includedGames: included ? [...rest, name] : rest };
+  });
+  await syncRotation();
+  return { game: name, included };
+}
 
-    const pick =
-      candidates.find((c) => c.id === preferChannelId) ??
-      candidates[randomInt(candidates.length)];
-    if (!pick) continue;
-
-    const { status } = await minerRequest('channels/select', {
-      method: 'POST',
-      body: { channel_id: pick.id },
-    });
-    if (status < 400) return { game: name, channel: pick.name };
-  }
-
-  // Sin canal a tiempo el minero sigue buscando por su cuenta: no es un fallo.
-  return { game: name, channel: null };
+/** Fuerza un juego (y enciende el minado) o, con `null`, suelta el forzado. */
+export async function setForced(game: string | null): Promise<{ game: string | null }> {
+  const name = game === null ? null : await minableGame(game);
+  await getAutomationState();
+  await patchAutomationState({ forcedGame: name, ...(name ? { dropsOn: true } : {}) });
+  await syncRotation();
+  return { game: name };
 }
 
 /**
- * Mina drops en el canal de una persona concreta: toma el juego al que está
+ * Mina drops en el canal de una persona concreta: fuerza el juego al que está
  * jugando y fija ese canal. Si su emisión no tiene los drops activos, el minero
  * no puede acreditarlos ahí y se cae a otro canal del mismo juego; se avisa.
  */
@@ -215,23 +209,15 @@ export async function startChannelDrops(
   const login = normaliseLogin(raw);
   if (!login) throw new ControlError('Escribe el nombre del canal o pega su enlace');
 
-  let live;
-  try {
-    live = await getLiveStream(login);
-  } catch (err) {
-    if (err instanceof TwitchLookupError) {
-      throw new ControlError(err.message, err.notFound ? 404 : 502);
-    }
-    throw err;
-  }
+  const live = await liveOrFail(login);
   if (!live) throw new ControlError(`${login} no está emitiendo ahora mismo`, 409);
   if (!live.gameName) {
     throw new ControlError(`Twitch no dice a qué está jugando ${live.login}`, 409);
   }
 
-  let result;
+  let game: string;
   try {
-    result = await startGame(live.gameName, live.channelId);
+    game = (await setForced(live.gameName)).game ?? live.gameName;
   } catch (err) {
     if (err instanceof ControlError && (err.status === 404 || err.status === 409)) {
       throw new ControlError(
@@ -242,31 +228,40 @@ export async function startChannelDrops(
     throw err;
   }
 
+  const channel = await pinChannel(game, live.channelId);
   return {
     login: live.login,
-    game: result.game,
-    channel: result.channel,
-    pinned: result.channel?.toLowerCase() === live.login.toLowerCase(),
+    game,
+    channel,
+    pinned: channel?.toLowerCase() === live.login.toLowerCase(),
   };
 }
 
-export async function setPower(
-  on: boolean,
-): Promise<{ on: boolean; game: string | null; channel: string | null }> {
-  if (!on) {
-    await stopMining();
-    return { on: false, game: null, channel: null };
-  }
+/**
+ * Fija un canal del juego: el preferido si emite con drops, si no uno al azar.
+ * Sin canal a tiempo devuelve `null` y el minero sigue buscando por su cuenta.
+ */
+async function pinChannel(game: string, preferId: number): Promise<string | null> {
+  const deadline = Date.now() + CHANNEL_WAIT_MS;
+  while (Date.now() < deadline) {
+    await sleep(CHANNEL_POLL_MS);
+    const { data } = await minerRequest<{ channels?: MinerChannel[] }>('channels');
+    const candidates = (data?.channels ?? []).filter(
+      (c) => c.online && c.drops_enabled && c.game !== null && sameGame(c.game, game),
+    );
+    if (candidates.length === 0) continue;
 
-  // Encender restaura lo último elegido. No mira al canal seguido: los drops y
-  // el seguimiento son independientes.
-  const state = await getAutomationState();
-  const [memorized] = state.targetGames ?? [];
-  if (!memorized) {
-    throw new ControlError('No hay ningún juego memorizado: elige uno en la pestaña Drops', 409);
+    const pick =
+      candidates.find((c) => c.id === preferId) ?? candidates[randomInt(candidates.length)];
+    if (!pick) continue;
+
+    const { status } = await minerRequest('channels/select', {
+      method: 'POST',
+      body: { channel_id: pick.id },
+    });
+    if (status < 400) return pick.name;
   }
-  const result = await startGame(memorized);
-  return { on: true, ...result };
+  return null;
 }
 
 export async function selectChannel(channelId: number): Promise<{ channel: string }> {
@@ -288,26 +283,6 @@ export async function exitManual(): Promise<{ alreadyAuto: boolean }> {
 
 // ─── Seguimiento ─────────────────────────────────────────────────────────────
 
-export async function setAutomationEnabled(enabled: boolean): Promise<void> {
-  await getAutomationState();
-  await patchAutomationState({ autoEnabled: enabled });
-}
-
-/** «Viendo ahora» a mano. Toma el control hasta la próxima emisión. */
-export async function setViewer(on: boolean): Promise<{ on: boolean; channel: string | null }> {
-  const state = await getAutomationState();
-  if (on && !state.preferredChannelName) {
-    throw new ControlError('Escribe primero el canal que quieres seguir', 409);
-  }
-  await patchAutomationState({
-    viewerOn: on,
-    viewerLastNote: on ? 'Encendido, el primer minuto sale en menos de uno' : 'Apagado a mano',
-    viewerLastAt: new Date(),
-  });
-  await takeManualControl(state);
-  return { on, channel: state.preferredChannelName };
-}
-
 /** Acepta el nombre del canal o su enlace completo. */
 export function normaliseLogin(raw: string): string {
   return raw
@@ -318,42 +293,73 @@ export function normaliseLogin(raw: string): string {
     .toLowerCase();
 }
 
-export async function followChannel(raw: string): Promise<{ login: string; live: boolean }> {
-  const login = normaliseLogin(raw);
-  if (!login) throw new ControlError('Escribe el nombre del canal o pega su enlace');
-
-  let live;
+async function liveOrFail(login: string) {
   try {
-    live = await getLiveStream(login);
+    return await getLiveStream(login);
   } catch (err) {
     if (err instanceof TwitchLookupError) {
       throw new ControlError(err.message, err.notFound ? 404 : 502);
     }
     throw err;
   }
+}
+
+/** Cambia la lista de seguidos partiendo siempre de la que haya en ese momento. */
+async function editFollowList(edit: (list: string[]) => string[]): Promise<void> {
+  await updateAutomationState((state) => ({
+    followedChannels: edit(followList(state.followedChannels, state.preferredChannelName)),
+  }));
+}
+
+export async function followChannel(raw: string): Promise<{ login: string; live: boolean }> {
+  const login = normaliseLogin(raw);
+  if (!login) throw new ControlError('Escribe el nombre del canal o pega su enlace');
+  const live = await liveOrFail(login);
 
   const state = await getAutomationState();
-  const changed = (state.preferredChannelName ?? '').toLowerCase() !== login;
+  const list = followList(state.followedChannels, state.preferredChannelName);
+  if (!list.includes(login) && list.length >= MAX_FOLLOWED) {
+    throw new ControlError(`La lista admite ${MAX_FOLLOWED} canales como mucho`, 409);
+  }
 
-  await patchAutomationState({
-    preferredChannelName: login,
-    ...(live ? { preferredChannelId: live.channelId } : {}),
-    // Sólo un canal distinto invalida la sesión. Antes guardar el mismo canal, o
-    // armar el interruptor que lo reenviaba, borraba `joined_at` a mitad de
-    // emisión y el temporizador volvía a entrar.
-    ...(changed
-      ? {
-          sessionKey: null,
-          sessionStartedAt: null,
-          joinAfterMin: null,
-          leaveAfterMin: null,
-          joinedAt: null,
-          finishedAt: null,
-          viewerSessionKey: null,
-          viewerMinutes: 0,
-        }
-      : {}),
-  });
-
+  await editFollowList((current) => addChannel(current, login));
+  await runFollowStep({ countIdle: false });
   return { login, live: live !== null };
+}
+
+export async function unfollowChannel(login: string): Promise<{ login: string }> {
+  await editFollowList((list) => removeChannel(list, login));
+  await runFollowStep({ countIdle: false });
+  return { login };
+}
+
+export async function moveFollowed(login: string, step: -1 | 1): Promise<{ login: string }> {
+  await editFollowList((list) => moveChannel(list, login, step));
+  await applyFollow();
+  return { login };
+}
+
+export async function setAutomationEnabled(enabled: boolean): Promise<{ enabled: boolean }> {
+  await getAutomationState();
+  await patchAutomationState({ autoEnabled: enabled });
+  await applyFollow();
+  return { enabled };
+}
+
+/** Ver un canal, o dejar de verlo, a mano. Vale hasta que acabe su emisión. */
+export async function setWatching(
+  login: string,
+  on: boolean,
+): Promise<{ login: string; on: boolean }> {
+  // Puede que todavía no haya ninguna comprobación que sepa de esta emisión.
+  await runFollowStep({ countIdle: false });
+  const state = await getAutomationState();
+  if (!state.followSessions[login]?.live) {
+    throw new ControlError(`${login} no está emitiendo ahora mismo`, 409);
+  }
+  await updateAutomationState((row) => ({
+    followSessions: setManual(row.followSessions, login, on),
+  }));
+  await applyFollow();
+  return { login, on };
 }

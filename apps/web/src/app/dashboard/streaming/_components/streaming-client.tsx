@@ -13,16 +13,21 @@ import { useSearchParams } from 'next/navigation';
 import {
   Activity,
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   Check,
   ExternalLink,
   Eye,
   Gift,
   Loader2,
+  Pin,
+  Plus,
   Power,
   Radio,
   RefreshCw,
   Search,
   Timer,
+  Trash2,
   Tv,
   X,
 } from 'lucide-react';
@@ -54,10 +59,22 @@ interface GameGroup {
   linkUrl: string | null;
   minable: boolean;
   linked: boolean;
-  mining: boolean;
+  /** Puesto en la lista del minero (desde 1), o 0 si no está. */
+  position: number;
   endsAt: string;
   pending: MinerDrop[];
 }
+
+/** Códigos de fallo del visor que tienen explicación propia. */
+const WATCHER_ERRORS = [
+  'no_session',
+  'twitch',
+  'network',
+  'playback_token',
+  'playlist',
+  'segments',
+  'telemetry',
+] as const;
 
 interface CampaignEntry {
   campaign: MinerCampaign;
@@ -226,8 +243,6 @@ export function StreamingClient({ configured }: { configured: boolean }) {
   const panelSeq = useRef(0);
   const listsSeq = useRef(0);
   const busyRef = useRef(false);
-  /** Mientras se escribe en el campo del canal, el sondeo no lo sobrescribe. */
-  const draftTouched = useRef(false);
   const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
 
   const loadStatus = useCallback(async () => {
@@ -248,7 +263,6 @@ export function StreamingClient({ configured }: { configured: boolean }) {
       const data = await request<StreamingPanel>('/api/streaming/control');
       if (seq !== panelSeq.current) return;
       setPanel(data);
-      if (!draftTouched.current) setChannelDraft(data.targetChannel ?? '');
     } catch {
       // El bloque de estado ya avisa si algo no responde.
     }
@@ -292,10 +306,12 @@ export function StreamingClient({ configured }: { configured: boolean }) {
   );
 
   const minerGamesKey = (panel?.minerGames ?? []).map((g) => g.toLowerCase()).join('\n');
+  /** El juego que se está minando de verdad: el del canal que ve el minero. */
+  const currentGame = channels.find((c) => c.watching)?.game?.toLowerCase() ?? null;
 
-  /** Catálogo: una fila por juego con drops por reclamar. */
+  /** Catálogo: una fila por juego con drops por reclamar, primero la cola. */
   const groups = useMemo(() => {
-    const mining = new Set(minerGamesKey ? minerGamesKey.split('\n') : []);
+    const queue = minerGamesKey ? minerGamesKey.split('\n') : [];
     const byGame = new Map<string, MinerCampaign[]>();
     for (const c of campaigns) {
       if (!c.active || !hasPendingDrops(c)) continue;
@@ -315,7 +331,7 @@ export function StreamingClient({ configured }: { configured: boolean }) {
         minable: list.some(isCampaignMinable),
         // Si es minable sin estar vinculada, es por recompensas de Twitch.
         linked: list.some((c) => c.linked),
-        mining: mining.has(key),
+        position: queue.indexOf(key) + 1,
         endsAt: list.map((c) => c.ends_at).sort()[0] ?? first.ends_at,
         pending: list
           .flatMap((c) => c.drops.filter((d) => !d.is_claimed))
@@ -325,7 +341,7 @@ export function StreamingClient({ configured }: { configured: boolean }) {
 
     return out.sort(
       (a, b) =>
-        Number(b.mining) - Number(a.mining) ||
+        (a.position || Infinity) - (b.position || Infinity) ||
         Number(b.minable) - Number(a.minable) ||
         a.game.localeCompare(b.game),
     );
@@ -337,7 +353,6 @@ export function StreamingClient({ configured }: { configured: boolean }) {
    * completada no desaparece: se queda con sus barras llenas.
    */
   const progress = useMemo(() => {
-    const mining = new Set(minerGamesKey ? minerGamesKey.split('\n') : []);
     const entries: CampaignEntry[] = campaigns
       .filter(isCampaignEligible)
       .map((campaign) => ({
@@ -345,7 +360,7 @@ export function StreamingClient({ configured }: { configured: boolean }) {
           ...campaign,
           drops: [...campaign.drops].sort((a, b) => a.required_minutes - b.required_minutes),
         },
-        mining: mining.has(campaign.game_name.toLowerCase()),
+        mining: campaign.game_name.toLowerCase() === currentGame,
         started: campaign.drops.some((d) => d.is_claimed || d.current_minutes > 0),
       }))
       .sort(
@@ -358,7 +373,7 @@ export function StreamingClient({ configured }: { configured: boolean }) {
       active: entries.filter((e) => e.mining || e.started),
       idle: entries.filter((e) => !e.mining && !e.started),
     };
-  }, [campaigns, minerGamesKey]);
+  }, [campaigns, currentGame]);
 
   if (!configured) {
     return (
@@ -442,7 +457,12 @@ export function StreamingClient({ configured }: { configured: boolean }) {
   const minerOk = panel?.minerOk ?? false;
   const mining = panel?.mining ?? false;
   const auto = panel?.autoEnabled ?? false;
-  const viewerOn = panel?.viewerOn ?? false;
+  const follow = panel?.follow ?? [];
+  const following = panel?.watching ?? null;
+  /** El que se ofrece en «minar este canal»: el primero que esté emitiendo. */
+  const followedChannel = (follow.find((f) => f.phase !== 'offline') ?? follow[0])?.login ?? null;
+  const forcedKey = panel?.forcedGame?.toLowerCase() ?? null;
+  const includedKeys = new Set((panel?.includedGames ?? []).map((g) => g.toLowerCase()));
   const watching = channels.find((c) => c.watching);
   const locked = busy !== null;
 
@@ -476,14 +496,18 @@ export function StreamingClient({ configured }: { configured: boolean }) {
       : null;
   };
 
-  const startGame = (game: string, key: string) =>
+  const setForced = (game: string, key: string, on: boolean) =>
     perform(
-      `game-${key}`,
-      () => control<{ game: string; channel: string | null }>({ op: 'game', game }),
-      (r) =>
-        r.channel
-          ? t('noticeGameStarted', { game: r.game, channel: r.channel })
-          : t('noticeGameNoChannel', { game: r.game }),
+      `force-${key}`,
+      () => control({ op: 'force', game: on ? game : null }),
+      () => (on ? t('noticeForced', { game }) : t('noticeUnforced')),
+    );
+
+  const setIncluded = (game: string, key: string, included: boolean) =>
+    perform(
+      `include-${key}`,
+      () => control({ op: 'include', game, included }),
+      () => (included ? t('noticeIncluded', { game }) : t('noticeExcluded', { game })),
     );
 
   const startChannelDrops = (login: string) =>
@@ -502,53 +526,75 @@ export function StreamingClient({ configured }: { configured: boolean }) {
             : t('noticeGameNoChannel', { game: r.game }),
     );
 
-  /** Acción de la derecha en una fila de juego: minando, minar o vincular. */
+  const smallButton =
+    'inline-flex items-center gap-1.5 rounded-md border border-border/60 px-3 py-1.5 text-xs transition hover:bg-accent/60 disabled:cursor-not-allowed disabled:opacity-40';
+
+  /**
+   * Derecha de una fila de juego: dónde está en la cola y los mandos para
+   * forzarlo o, si no está vinculado, meterlo en la rotación.
+   */
   const gameAction = (
     key: string,
     game: string,
-    isMining: boolean,
-    minable: boolean,
-    linkUrl: string | null,
+    { minable, linked, linkUrl }: { minable: boolean; linked: boolean; linkUrl: string | null },
   ) => {
-    if (isMining) {
-      return (
-        <span className="inline-flex items-center gap-1.5 rounded-md border border-state-live/40 bg-state-live/10 px-3 py-1.5 text-xs font-medium">
-          <Radio className="size-3.5 text-state-live" />
-          {t('dropsMining')}
-        </span>
-      );
-    }
-    if (minable) {
-      const gameBusy = busy === `game-${key}`;
-      return (
-        <button
-          type="button"
-          onClick={() => startGame(game, key)}
-          disabled={locked || !minerOk}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border/60 px-3 py-1.5 text-xs transition hover:bg-accent/60 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          {gameBusy && <Loader2 className="size-3.5 animate-spin" />}
-          {gameBusy ? t('dropsStarting') : t('dropsMine')}
-        </button>
-      );
-    }
-    if (linkUrl) {
-      return (
-        <a
-          href={linkUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-md border border-border/60 px-3 py-1.5 text-xs transition hover:bg-accent/60"
-        >
+    if (!minable) {
+      return linkUrl ? (
+        <a href={linkUrl} target="_blank" rel="noreferrer" className={smallButton}>
           {t('dropsLink')}
           <ExternalLink className="size-3.5" />
         </a>
-      );
+      ) : null;
     }
-    return null;
+
+    const position = (panel?.minerGames ?? []).findIndex((g) => g.toLowerCase() === key) + 1;
+    const forced = forcedKey === key;
+    const included = includedKeys.has(key);
+
+    return (
+      <div className="flex flex-col items-end gap-1.5">
+        {currentGame === key ? (
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-state-live/40 bg-state-live/10 px-3 py-1.5 text-xs font-medium">
+            <Radio className="size-3.5 text-state-live" />
+            {t('dropsMining')}
+          </span>
+        ) : position > 0 ? (
+          <span className="text-xs tabular-nums text-muted-foreground">
+            {t('dropsQueued', { position })}
+          </span>
+        ) : null}
+        <button
+          type="button"
+          aria-pressed={forced}
+          onClick={() => setForced(game, key, !forced)}
+          disabled={locked || !minerOk}
+          title={t('dropsForceHint')}
+          className={`${smallButton} ${forced ? 'border-state-live/40 bg-state-live/10 font-medium' : ''}`}
+        >
+          {busy === `force-${key}` ? (
+            <Loader2 className="size-3.5 animate-spin" />
+          ) : (
+            <Pin className="size-3.5" />
+          )}
+          {forced ? t('dropsForced') : t('dropsForce')}
+        </button>
+        {!linked && !forced && (
+          <label className="flex cursor-pointer items-center gap-1.5 text-xs">
+            <input
+              type="checkbox"
+              checked={included}
+              disabled={locked || !minerOk}
+              onChange={(e) => setIncluded(game, key, e.target.checked)}
+              className="size-4"
+            />
+            {t('dropsInclude')}
+          </label>
+        )}
+      </div>
+    );
   };
 
-  const renderCampaign = ({ campaign, mining: isMining }: CampaignEntry) => {
+  const renderCampaign = ({ campaign }: CampaignEntry) => {
     const ends = formatEnds(campaign.ends_at);
     const claimed = campaign.drops.filter((d) => d.is_claimed).length;
     return (
@@ -565,13 +611,11 @@ export function StreamingClient({ configured }: { configured: boolean }) {
             </p>
           </div>
           <div className="shrink-0">
-            {gameAction(
-              campaign.game_name.toLowerCase(),
-              campaign.game_name,
-              isMining,
-              isCampaignMinable(campaign),
-              null,
-            )}
+            {gameAction(campaign.game_name.toLowerCase(), campaign.game_name, {
+              minable: isCampaignMinable(campaign),
+              linked: campaign.linked,
+              linkUrl: null,
+            })}
           </div>
         </div>
         <ul className="mt-3 space-y-2.5">
@@ -605,50 +649,45 @@ export function StreamingClient({ configured }: { configured: boolean }) {
       label: t('tabAuto'),
       icon: <Timer className="size-4" />,
       badge:
-        auto || viewerOn ? (
+        auto || following ? (
           <span className="size-1.5 rounded-full bg-state-live" aria-hidden="true" />
         ) : null,
     },
   };
 
-  /**
-   * Encender algo del seguimiento con un canal escrito y sin guardar lo guarda
-   * antes: es lo que se espera al ver el nombre en el campo.
-   */
-  const ensureFollowed = async () => {
-    const draft = channelDraft.trim();
-    if (draft && draft.toLowerCase() !== (panel?.targetChannel ?? '')) {
-      const followed = await control<{ login: string }>({ op: 'follow', login: draft });
-      draftTouched.current = false;
-      setChannelDraft(followed.login);
-    } else if (!draft && !panel?.targetChannel) {
-      throw new Error(t('autoNeedsChannel'));
-    }
-  };
-
   const toggleAutomation = () =>
     perform(
       'auto',
-      async () => {
-        const enabling = !auto;
-        if (enabling) await ensureFollowed();
-        await control({ op: 'auto', enabled: enabling });
-        return enabling;
-      },
-      (enabled) => (enabled ? t('noticeAutoOn') : t('noticeAutoOff')),
+      () => control({ op: 'auto', enabled: !auto }),
+      () => (auto ? t('noticeAutoOff') : t('noticeAutoOn')),
     );
 
-  const toggleViewer = () =>
-    perform(
-      'viewer',
-      async () => {
-        const enabling = !viewerOn;
-        if (enabling) await ensureFollowed();
-        await control({ op: 'viewer', on: enabling });
-        return enabling;
-      },
-      (on) => (on ? t('noticeViewerOn') : t('noticeViewerOff')),
-    );
+  const followAction = <T,>(key: string, command: Record<string, unknown>, done: (r: T) => string) =>
+    perform(key, () => control<T>(command), done);
+
+  const followState = (f: (typeof follow)[number]): string => {
+    if (f.phase === 'offline') return t('offline');
+    if (f.manual === 'on') return t('followManualOn');
+    if (f.manual === 'off') return t('followManualOff');
+    const marks = {
+      elapsed: f.elapsedMin ?? 0,
+      join: f.joinAfterMin ?? 0,
+      leave: f.leaveAfterMin ?? 0,
+    };
+    if (f.phase === 'waiting') return t('followWaiting', marks);
+    return f.phase === 'window' ? t('followWindow', marks) : t('followPast', marks);
+  };
+
+  const watcherProblem = (() => {
+    if (!panel) return null;
+    if (!panel.watcher.ok) return t('watcherDown');
+    const code = panel.watcher.error;
+    if (!code) return null;
+    const known = WATCHER_ERRORS.find((e) => e === code);
+    return known ? t(`watcherError.${known}`) : t('watcherError.internal');
+  })();
+
+  const lastCheck = panel?.lastTickAt ? parseIso(panel.lastTickAt) : null;
 
   return (
     <div className="space-y-4">
@@ -666,10 +705,10 @@ export function StreamingClient({ configured }: { configured: boolean }) {
                 {status.login.user_id ? t('loginOk') : t('loginRequired')}
               </p>
             )}
-            {viewerOn && panel?.targetChannel && (
+            {following && (
               <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Eye className="size-3.5 shrink-0 text-state-live" />
-                {t('viewerHeader', { channel: panel.targetChannel })}
+                {t('viewerHeader', { channel: following.login })}
               </p>
             )}
           </div>
@@ -689,16 +728,12 @@ export function StreamingClient({ configured }: { configured: boolean }) {
               onToggle={() =>
                 perform(
                   'power',
-                  () =>
-                    control<{ on: boolean; game: string | null; channel: string | null }>({
-                      op: 'power',
-                      on: !mining,
-                    }),
+                  () => control<{ on: boolean; game: string | null }>({ op: 'power', on: !mining }),
                   (r) =>
                     !r.on
                       ? t('noticePowerOff')
-                      : r.channel
-                        ? t('noticePowerOnChannel', { game: r.game ?? '', channel: r.channel })
+                      : r.game
+                        ? t('noticePowerOnGame', { game: r.game })
                         : t('noticePowerOn'),
                 )
               }
@@ -848,19 +883,39 @@ export function StreamingClient({ configured }: { configured: boolean }) {
                   {busy === 'channelDrops' && <Loader2 className="size-3.5 animate-spin" />}
                   {t('dropsChannelSubmit')}
                 </button>
-                {panel?.targetChannel && (
+                {followedChannel && (
                   <button
                     type="button"
-                    onClick={() => void startChannelDrops(panel.targetChannel ?? '')}
+                    onClick={() => void startChannelDrops(followedChannel)}
                     disabled={locked || !minerOk}
                     className="text-xs text-muted-foreground underline underline-offset-4 transition hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    {t('dropsChannelUseFollowed', { channel: panel.targetChannel })}
+                    {t('dropsChannelUseFollowed', { channel: followedChannel })}
                   </button>
                 )}
               </div>
               <p className="mt-2 text-xs text-muted-foreground">{t('dropsChannelHint')}</p>
             </form>
+
+            {(panel?.minerGames.length ?? 0) > 0 && (
+              <div className="mb-5">
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                  {t('rotationTitle')}
+                </p>
+                <ol className="mt-1.5 flex flex-wrap gap-1.5">
+                  {panel?.minerGames.map((game, i) => (
+                    <li
+                      key={game}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-border/60 px-2.5 py-1 text-xs"
+                    >
+                      <span className="tabular-nums text-muted-foreground">{i + 1}</span>
+                      {game}
+                      {forcedKey === game.toLowerCase() && <Pin className="size-3" />}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
 
             <div className="mb-2 flex flex-wrap items-center gap-3">
               <label className="relative min-w-0 flex-1">
@@ -927,7 +982,7 @@ export function StreamingClient({ configured }: { configured: boolean }) {
                         )}
                       </div>
                       <div className="shrink-0">
-                        {gameAction(g.key, g.game, g.mining, g.minable, g.linkUrl)}
+                        {gameAction(g.key, g.game, g)}
                       </div>
                     </li>
                   );
@@ -1017,13 +1072,56 @@ export function StreamingClient({ configured }: { configured: boolean }) {
           </>
         )}
 
-        {/* ── Seguimiento automático ───────────────────────────────────────── */}
+        {/* ── Seguimiento ──────────────────────────────────────────────────── */}
         {tab === 'auto' && (
           <>
             <p className="mb-4 max-w-prose text-sm text-muted-foreground">{t('followHint')}</p>
 
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="flex items-center gap-2 text-sm font-medium">
+                  <Timer className="size-4 shrink-0" />
+                  {t('autoSectionTitle')}
+                </p>
+                <p className="mt-1 max-w-prose text-sm text-muted-foreground">{t('autoHint')}</p>
+                {auto && panel && !panel.idle && (
+                  <p className="mt-1 text-xs text-muted-foreground">{t('followBusy')}</p>
+                )}
+              </div>
+              <Switch
+                checked={auto}
+                busy={busy === 'auto'}
+                disabled={locked || !panel}
+                label={auto ? t('autoOn') : t('autoOff')}
+                onToggle={toggleAutomation}
+              />
+            </div>
+
+            <div className="mt-5 rounded-xl border border-border/60 p-4">
+              <p className="flex items-center gap-2 text-sm font-medium">
+                <Eye className={`size-4 shrink-0 ${following ? 'text-state-live' : ''}`} />
+                {following
+                  ? following.manual
+                    ? t('followWatchingManual', {
+                        channel: following.login,
+                        minutes: following.minutes,
+                      })
+                    : t('followWatchingAuto', {
+                        channel: following.login,
+                        minutes: following.minutes,
+                      })
+                  : t('followNobody')}
+              </p>
+              {watcherProblem && (
+                <p className="mt-2 flex items-start gap-1.5 text-xs text-muted-foreground">
+                  <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                  {watcherProblem}
+                </p>
+              )}
+            </div>
+
             <form
-              className="flex flex-wrap items-end gap-3"
+              className="mt-5 flex flex-wrap items-end gap-3"
               onSubmit={(e) => {
                 e.preventDefault();
                 void perform(
@@ -1033,8 +1131,7 @@ export function StreamingClient({ configured }: { configured: boolean }) {
                       op: 'follow',
                       login: channelDraft,
                     });
-                    draftTouched.current = false;
-                    setChannelDraft(r.login);
+                    setChannelDraft('');
                     return r;
                   },
                   (r) =>
@@ -1051,11 +1148,8 @@ export function StreamingClient({ configured }: { configured: boolean }) {
                 <input
                   type="text"
                   value={channelDraft}
-                  onChange={(e) => {
-                    draftTouched.current = true;
-                    setChannelDraft(e.target.value);
-                  }}
-                  placeholder="oskar1up"
+                  onChange={(e) => setChannelDraft(e.target.value)}
+                  placeholder={t('dropsChannelPlaceholder')}
                   spellCheck={false}
                   autoCapitalize="none"
                   autoComplete="off"
@@ -1067,85 +1161,132 @@ export function StreamingClient({ configured }: { configured: boolean }) {
                 disabled={locked || channelDraft.trim().length === 0}
                 className="inline-flex items-center gap-1.5 rounded-md border border-border/60 px-3 py-2 text-sm transition hover:bg-accent/60 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {busy === 'follow' && <Loader2 className="size-4 animate-spin" />}
+                {busy === 'follow' ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Plus className="size-4" />
+                )}
                 {t('autoSave')}
               </button>
             </form>
 
-            {/* Viendo ahora: el visor propio, independiente de los drops */}
-            <div className="mt-5 rounded-xl border border-border/60 p-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="flex items-center gap-2 text-sm font-medium">
-                    <Eye className="size-4 shrink-0" />
-                    {t('viewerTitle')}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {panel?.viewerLastNote ?? t('viewerNoNote')}
-                  </p>
-                </div>
-                <Switch
-                  checked={viewerOn}
-                  busy={busy === 'viewer'}
-                  disabled={locked || !panel}
-                  label={viewerOn ? t('viewerOn') : t('viewerOff')}
-                  onToggle={toggleViewer}
-                />
-              </div>
-            </div>
-
-            {/* Automático: enciende y apaga «Viendo ahora» por tramos al azar */}
-            <div className="mt-6 flex flex-wrap items-start justify-between gap-3 border-t border-border/60 pt-5">
-              <div className="min-w-0">
-                <p className="flex items-center gap-2 text-sm font-medium">
-                  <Timer className="size-4 shrink-0" />
-                  {t('autoSectionTitle')}
-                </p>
-                <p className="mt-1 max-w-prose text-sm text-muted-foreground">{t('autoHint')}</p>
-                <p className="mt-1 max-w-prose text-xs text-muted-foreground">
-                  {t('autoManualNote')}
-                </p>
-              </div>
-              <Switch
-                checked={auto}
-                busy={busy === 'auto'}
-                disabled={locked || !panel}
-                label={auto ? t('autoOn') : t('autoOff')}
-                onToggle={toggleAutomation}
-              />
-            </div>
-
-            {/* Tramos sorteados para ESTA emisión, para que se vea que no es fijo. */}
-            {panel?.joinAfterMin != null && panel.leaveAfterMin != null && (
-              <dl className="mt-5 grid gap-3 sm:grid-cols-2">
-                <div className="rounded-md border border-border/60 px-3 py-2">
-                  <dt className="text-xs text-muted-foreground">{t('autoJoinAt')}</dt>
-                  <dd className="mt-0.5 text-sm tabular-nums">
-                    {t('autoMinuteMark', { minutes: panel.joinAfterMin })}
-                    {panel.joinedAt && ' · ' + t('autoAlreadyJoined')}
-                  </dd>
-                </div>
-                <div className="rounded-md border border-border/60 px-3 py-2">
-                  <dt className="text-xs text-muted-foreground">{t('autoLeaveAt')}</dt>
-                  <dd className="mt-0.5 text-sm tabular-nums">
-                    {t('autoMinuteMark', { minutes: panel.leaveAfterMin })}
-                    {panel.finishedAt && ' · ' + t('autoAlreadyLeft')}
-                  </dd>
-                </div>
-              </dl>
+            {follow.length === 0 ? (
+              <p className="mt-4 text-sm text-muted-foreground">{t('followEmpty')}</p>
+            ) : (
+              <ol className="mt-3 divide-y divide-border/60">
+                {follow.map((f, i) => {
+                  const watched = following?.login === f.login || f.manual === 'on';
+                  return (
+                    <li key={f.login} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+                      <span className="w-4 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
+                        {i + 1}
+                      </span>
+                      <span
+                        className={`size-2 shrink-0 rounded-full ${
+                          watched
+                            ? 'bg-state-live'
+                            : f.phase === 'offline'
+                              ? 'border border-border bg-transparent'
+                              : 'bg-muted-foreground/50'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0 flex-1 basis-40">
+                        <a
+                          href={`https://www.twitch.tv/${f.login}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="block truncate text-sm font-medium hover:underline"
+                        >
+                          {f.login}
+                        </a>
+                        <p className="text-xs text-muted-foreground">{followState(f)}</p>
+                      </div>
+                      <div className="ml-auto flex items-center gap-1.5">
+                        {f.phase !== 'offline' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              followAction(
+                                `watch-${f.login}`,
+                                { op: 'watch', login: f.login, on: !watched },
+                                () =>
+                                  watched
+                                    ? t('noticeWatchOff', { channel: f.login })
+                                    : t('noticeWatchOn', { channel: f.login }),
+                              )
+                            }
+                            disabled={locked}
+                            className={smallButton}
+                          >
+                            {busy === `watch-${f.login}` && (
+                              <Loader2 className="size-3.5 animate-spin" />
+                            )}
+                            {watched ? t('followStop') : t('followWatch')}
+                          </button>
+                        )}
+                        {([-1, 1] as const).map((step) => (
+                          <button
+                            key={step}
+                            type="button"
+                            aria-label={t(step < 0 ? 'followUp' : 'followDown', { channel: f.login })}
+                            onClick={() =>
+                              followAction(
+                                `move-${f.login}`,
+                                { op: 'move', login: f.login, step },
+                                () => t('noticeOrder'),
+                              )
+                            }
+                            disabled={locked || (step < 0 ? i === 0 : i === follow.length - 1)}
+                            className={`${smallButton} px-2`}
+                          >
+                            {step < 0 ? (
+                              <ArrowUp className="size-3.5" />
+                            ) : (
+                              <ArrowDown className="size-3.5" />
+                            )}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          aria-label={t('followRemove', { channel: f.login })}
+                          onClick={() =>
+                            followAction(
+                              `unfollow-${f.login}`,
+                              { op: 'unfollow', login: f.login },
+                              () => t('noticeUnfollow', { channel: f.login }),
+                            )
+                          }
+                          disabled={locked}
+                          className={`${smallButton} px-2`}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
             )}
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4">
               <p className="min-w-0 text-xs text-muted-foreground">
-                {panel?.lastTickNote ?? t('autoNoTickYet')}
+                {lastCheck
+                  ? t('lastCheck', {
+                      time: format.dateTime(lastCheck, { hour: '2-digit', minute: '2-digit' }),
+                    })
+                  : t('autoNoTickYet')}
               </p>
               <button
                 type="button"
                 onClick={() =>
                   perform(
                     'tick',
-                    () => control<{ note: string }>({ op: 'tick' }),
-                    (r) => r.note,
+                    () => control<{ watching: string | null }>({ op: 'tick' }),
+                    (r) =>
+                      r.watching
+                        ? t('viewerHeader', { channel: r.watching })
+                        : t('noticeChecked'),
                   )
                 }
                 disabled={locked || !panel}
