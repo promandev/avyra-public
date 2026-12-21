@@ -223,7 +223,175 @@
     },
     "dayChart": "Temperature & rain · today",
     "now": "Now",
-    "chanceOfRain": "Chance of rain"
+    "chanceOfRain": "Chance of rain",
+    "chart": {
+      "rain": "rain",
+      "rainWithMm": "rain · {mm} mm",
+      "hint": "Tap or hover over the chart to see each hour",
+      "keyboardHint": "Use the arrow keys to move between hours.",
+      "describe": "{time}: {condition}, {temp}°, {prob}% chance of rain.",
+      "describeMm": "{mm} mm expected."
+    },
+    "section": {
+      "title": "Weather",
+      "subtitle": "The forecast for your home's address.",
+      "highLow": "H: {max}° · L: {min}°",
+      "feelsLikeShort": "Feels like {value}°",
+      "source": "{location} · Open-Meteo, RainViewer",
+      "sunrise": "Sunrise",
+      "sunset": "Sunset",
+      "dayChartFor": "Temperature and rain · {day}",
+      "dayChartShort": "Temperature and rain · {day}",
+      "daySelector": "Choose day",
+      "dayRow": "{day}: low {min}°, high {max}°, {prob}% chance of rain",
+      "uv": {
+        "title": "UV index",
+        "low": "Low",
+        "moderate": "Moderate",
+        "high": "High",
+        "veryHigh": "Very high",
+        "extreme": "Extreme",
+        "protect": "Use sun protection from {from} to {to}.",
+        "noProtect": "No sun protection needed today."
+      },
+      "wind": {
+        "title": "Wind",
+        "gusts": "Gusts of {value} km/h",
+        "calm": "Calm",
+        "from": {
+          "N": "From the north",
+          "NE": "From the northeast",
+          "E": "From the east",
+          "SE": "From the southeast",
+          "S": "From the south",
+          "SW": "From the southwest",
+          "W": "From the west",
+          "NW": "From the northwest"
+        }
+      },
+      "compass": {
+        "N": "N",
+        "E": "E",
+        "S": "S",
+        "W": "W"
+      },
+      "precip": {
+        "title": "Precipitation",
+        "last24h": "in the last 24 h",
+        "next": "{mm} mm expected in the next 24 h.",
+        "noneNext": "No rain expected in the next 24 h."
+      },
+      "feels": {
+        "title": "Feels like",
+        "actual": "Actual: {value}°",
+        "similar": "Similar to the actual temperature.",
+        "wind": "Wind is making it feel colder.",
+        "humidity": "Humidity is making it feel warmer.",
+        "colder": "Feels colder than the actual temperature.",
+        "warmer": "Feels warmer than the actual temperature."
+      },
+      "humidity": {
+        "title": "Humidity",
+        "dewPoint": "The dew point is {value}° right now."
+      },
+      "visibility": {
+        "title": "Visibility",
+        "fog": "Fog",
+        "poor": "Reduced",
+        "moderate": "Moderate",
+        "clear": "Good",
+        "fogDesc": "Fog: you can see less than 1 km.",
+        "poorDesc": "Mist or rain is reducing visibility.",
+        "moderateDesc": "Some haze in the distance.",
+        "clearDesc": "Perfectly clear view."
+      },
+      "pressure": {
+        "title": "Pressure",
+        "rising": "rising",
+        "falling": "falling",
+        "steady": "steady",
+        "risingDesc": "Rising over the next hours: usually brings settled weather.",
+        "fallingDesc": "Falling over the next hours: bad weather may be on the way.",
+        "steadyDesc": "Steady over the next hours."
+      },
+      "sun": {
+        "titleSunrise": "Sunrise",
+        "titleSunset": "Sunset",
+        "sunriseAt": "Sunrise: {time}",
+        "sunsetAt": "Sunset: {time}",
+        "daylight": "{hours} h {minutes} min of daylight",
+        "arcLabel": "Path of the sun today"
+      },
+      "moon": {
+        "title": "Moon",
+        "phase": {
+          "new": "New moon",
+          "waxingCrescent": "Waxing crescent",
+          "firstQuarter": "First quarter",
+          "waxingGibbous": "Waxing gibbous",
+          "full": "Full moon",
+          "waningGibbous": "Waning gibbous",
+          "lastQuarter": "Last quarter",
+          "waningCrescent": "Waning crescent"
+        },
+        "illumination": "Illumination",
+        "rise": "Moonrise",
+        "set": "Moonset",
+        "noRise": "No moonrise today",
+        "noSet": "No moonset today",
+        "nextFull": "Next full moon",
+        "fullToday": "Today",
+        "fullIn": "{days, plural, one {in # day} other {in # days}}",
+        "arcLabel": "Path of the moon today"
+      },
+      "air": {
+        "title": "Air quality",
+        "good": "Good",
+        "fair": "Fair",
+        "moderate": "Moderate",
+        "poor": "Poor",
+        "veryPoor": "Very poor",
+        "extremelyPoor": "Extremely poor",
+        "dominant": "Main pollutant: {pollutant}.",
+        "pollutant": {
+          "pm2_5": "PM2.5",
+          "pm10": "PM10",
+          "no2": "NO₂",
+          "o3": "O₃",
+          "so2": "SO₂"
+        }
+      },
+      "pollen": {
+        "title": "Pollen",
+        "main": "Main: {type} ({value} grains/m³).",
+        "noneDesc": "No significant pollen in the air today.",
+        "level": {
+          "none": "None",
+          "low": "Low",
+          "moderate": "Moderate",
+          "high": "High"
+        },
+        "type": {
+          "alder": "alder",
+          "birch": "birch",
+          "grass": "grass",
+          "mugwort": "mugwort",
+          "olive": "olive",
+          "ragweed": "ragweed"
+        }
+      },
+      "radar": {
+        "title": "Rain radar",
+        "subtitle": "Last 2 hours · RainViewer",
+        "open": "Open the rain radar map",
+        "close": "Close the map",
+        "frameAt": "Radar at {time}",
+        "unavailable": "Radar unavailable right now",
+        "play": "Play",
+        "pause": "Pause",
+        "scrubber": "Radar time"
+      }
+    }
   },
   "nav": {
     "family": "Family",
@@ -247,7 +415,8 @@
     "private": "Private",
     "account": "Account",
     "myAccount": "My account",
-    "language": "Language"
+    "language": "Language",
+    "weather": "Weather"
   },
   "settings": {
     "title": "Household settings",

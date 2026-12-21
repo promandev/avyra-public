@@ -28,7 +28,9 @@ export function middleware(request: NextRequest) {
     scriptSrc,
     `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com`,
     // static-cdn.jtvnw.net sirve las carátulas de juegos de la sección Streaming.
-    `img-src 'self' data: blob: https://static-cdn.jtvnw.net`,
+    // OpenStreetMap y RainViewer, las teselas del mapa base y del radar de la
+    // sección Tiempo: sólo como imágenes, nada de scripts ni conexiones.
+    `img-src 'self' data: blob: https://static-cdn.jtvnw.net https://tile.openstreetmap.org https://tilecache.rainviewer.com`,
     `media-src 'self' blob:`,
     `connect-src 'self' ${isDev ? 'ws: http: https:' : ''}`.trim(),
     `font-src 'self' data: https://fonts.gstatic.com`,

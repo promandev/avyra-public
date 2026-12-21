@@ -223,7 +223,175 @@
     },
     "dayChart": "Temperatura y lluvia · hoy",
     "now": "Ahora",
-    "chanceOfRain": "Prob. de lluvia"
+    "chanceOfRain": "Prob. de lluvia",
+    "chart": {
+      "rain": "lluvia",
+      "rainWithMm": "lluvia · {mm} mm",
+      "hint": "Toca o pasa el cursor por el gráfico para ver cada hora",
+      "keyboardHint": "Usa las flechas para recorrer las horas.",
+      "describe": "{time}: {condition}, {temp}°, {prob} % de probabilidad de lluvia.",
+      "describeMm": "Se esperan {mm} mm."
+    },
+    "section": {
+      "title": "Tiempo",
+      "subtitle": "La previsión para la dirección de tu hogar.",
+      "highLow": "Máx. {max}° · Mín. {min}°",
+      "feelsLikeShort": "Sensación {value}°",
+      "source": "{location} · Open-Meteo, RainViewer",
+      "sunrise": "Amanecer",
+      "sunset": "Puesta",
+      "dayChartFor": "Temperatura y lluvia · {day}",
+      "dayChartShort": "Temperatura y lluvia · {day}",
+      "daySelector": "Elegir día",
+      "dayRow": "{day}: mínima {min}°, máxima {max}°, {prob} % de probabilidad de lluvia",
+      "uv": {
+        "title": "Índice UV",
+        "low": "Bajo",
+        "moderate": "Moderado",
+        "high": "Alto",
+        "veryHigh": "Muy alto",
+        "extreme": "Extremo",
+        "protect": "Protección solar recomendada de {from} a {to}.",
+        "noProtect": "Hoy no hace falta protección solar."
+      },
+      "wind": {
+        "title": "Viento",
+        "gusts": "Rachas de {value} km/h",
+        "calm": "En calma",
+        "from": {
+          "N": "Del norte",
+          "NE": "Del nordeste",
+          "E": "Del este",
+          "SE": "Del sudeste",
+          "S": "Del sur",
+          "SW": "Del suroeste",
+          "W": "Del oeste",
+          "NW": "Del noroeste"
+        }
+      },
+      "compass": {
+        "N": "N",
+        "E": "E",
+        "S": "S",
+        "W": "O"
+      },
+      "precip": {
+        "title": "Precipitación",
+        "last24h": "en las últimas 24 h",
+        "next": "Se esperan {mm} mm en las próximas 24 h.",
+        "noneNext": "No se espera lluvia en las próximas 24 h."
+      },
+      "feels": {
+        "title": "Sensación térmica",
+        "actual": "Real: {value}°",
+        "similar": "Parecida a la temperatura real.",
+        "wind": "El viento hace que se sienta más frío.",
+        "humidity": "La humedad hace que se sienta más calor.",
+        "colder": "Se siente más frío que la temperatura real.",
+        "warmer": "Se siente más cálido que la temperatura real."
+      },
+      "humidity": {
+        "title": "Humedad",
+        "dewPoint": "El punto de rocío es de {value}° ahora mismo."
+      },
+      "visibility": {
+        "title": "Visibilidad",
+        "fog": "Niebla",
+        "poor": "Reducida",
+        "moderate": "Moderada",
+        "clear": "Buena",
+        "fogDesc": "Niebla: se ve a menos de 1 km.",
+        "poorDesc": "La neblina o la lluvia reducen la visibilidad.",
+        "moderateDesc": "Algo de bruma a lo lejos.",
+        "clearDesc": "Se ve con total claridad."
+      },
+      "pressure": {
+        "title": "Presión",
+        "rising": "subiendo",
+        "falling": "bajando",
+        "steady": "estable",
+        "risingDesc": "Sube en las próximas horas: suele traer tiempo más estable.",
+        "fallingDesc": "Baja en las próximas horas: puede llegar mal tiempo.",
+        "steadyDesc": "Se mantiene estable en las próximas horas."
+      },
+      "sun": {
+        "titleSunrise": "Amanecer",
+        "titleSunset": "Puesta de sol",
+        "sunriseAt": "Amanecer: {time}",
+        "sunsetAt": "Puesta: {time}",
+        "daylight": "{hours} h {minutes} min de luz",
+        "arcLabel": "Trayectoria del sol hoy"
+      },
+      "moon": {
+        "title": "Luna",
+        "phase": {
+          "new": "Luna nueva",
+          "waxingCrescent": "Luna creciente",
+          "firstQuarter": "Cuarto creciente",
+          "waxingGibbous": "Gibosa creciente",
+          "full": "Luna llena",
+          "waningGibbous": "Gibosa menguante",
+          "lastQuarter": "Cuarto menguante",
+          "waningCrescent": "Luna menguante"
+        },
+        "illumination": "Iluminación",
+        "rise": "Salida",
+        "set": "Puesta",
+        "noRise": "Hoy no sale",
+        "noSet": "Hoy no se pone",
+        "nextFull": "Próxima luna llena",
+        "fullToday": "Hoy",
+        "fullIn": "{days, plural, one {en # día} other {en # días}}",
+        "arcLabel": "Trayectoria de la luna hoy"
+      },
+      "air": {
+        "title": "Calidad del aire",
+        "good": "Buena",
+        "fair": "Aceptable",
+        "moderate": "Moderada",
+        "poor": "Mala",
+        "veryPoor": "Muy mala",
+        "extremelyPoor": "Extremadamente mala",
+        "dominant": "Contaminante principal: {pollutant}.",
+        "pollutant": {
+          "pm2_5": "PM2,5",
+          "pm10": "PM10",
+          "no2": "NO₂",
+          "o3": "O₃",
+          "so2": "SO₂"
+        }
+      },
+      "pollen": {
+        "title": "Polen",
+        "main": "Principal: {type} ({value} granos/m³).",
+        "noneDesc": "Sin polen relevante en el aire hoy.",
+        "level": {
+          "none": "Sin polen",
+          "low": "Bajo",
+          "moderate": "Moderado",
+          "high": "Alto"
+        },
+        "type": {
+          "alder": "aliso",
+          "birch": "abedul",
+          "grass": "gramíneas",
+          "mugwort": "artemisa",
+          "olive": "olivo",
+          "ragweed": "ambrosía"
+        }
+      },
+      "radar": {
+        "title": "Radar de lluvia",
+        "subtitle": "Últimas 2 horas · RainViewer",
+        "open": "Abrir el mapa del radar de lluvia",
+        "close": "Cerrar el mapa",
+        "frameAt": "Radar a las {time}",
+        "unavailable": "Radar no disponible ahora mismo",
+        "play": "Reproducir",
+        "pause": "Pausar",
+        "scrubber": "Momento del radar"
+      }
+    }
   },
   "nav": {
     "family": "Familia",
@@ -247,7 +415,8 @@
     "private": "Privado",
     "account": "Cuenta",
     "myAccount": "Mi cuenta",
-    "language": "Idioma"
+    "language": "Idioma",
+    "weather": "Tiempo"
   },
   "settings": {
     "title": "Ajustes del hogar",

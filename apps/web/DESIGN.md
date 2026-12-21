@@ -450,6 +450,24 @@ Barra lateral con velo violeta arriba; en móvil, barra superior translúcida y 
 ### Movimiento
 Transiciones de color de 300 ms (`ease-out`), halos ambientales de 1,6 s, entrada `fade-in-up` de 0,45 s con escalonado de 70 ms. `prefers-reduced-motion` detiene la deriva del fondo, el brillo y el pulso, y anula los retardos del escalonado.
 
+### Gráfico del día (portada y Tiempo)
+Curva de temperatura con relleno degradado y barras de probabilidad de lluvia sobre el eje de horas.
+- **Inspección:** con el ratón, la hora más cercana al puntero; con el dedo, un toque fija la hora y mantener 250 ms y arrastrar la recorre sin desplazar la página (un deslizamiento normal sigue desplazando); con teclado, flechas, Inicio y Fin, y Escape para soltar. Línea guía discontinua y anillo sobre la curva.
+- **Tooltip:** `bg-card/95` con `backdrop-blur-sm`, borde `border/70`, `rounded-xl`, `shadow-lg`; hora, icono, condición, temperatura y lluvia (probabilidad y mm si los hay) en cifras `.tnum`. Pasado el 60 % del ancho se abre hacia la izquierda para no salirse. Una región `sr-only` `aria-live` lee la misma información.
+- **Ancho:** mínimo 720 px con desplazamiento horizontal centrado en "Ahora". En la portada el lienzo de 720 se escala al ancho de la tarjeta; en Tiempo (`fluid`) se dibuja al ancho real y los textos no crecen.
+
+### Sección Tiempo
+Una página tipo app del tiempo con superficies de vidrio (`.glass`), porque no es la portada.
+- **Cabecera:** `.surface-hero` con un degradado `bg-gradient-to-br` según el cielo: oro (`state-light`) de día despejado, oro y violeta en el alba y el ocaso, violeta de marca de noche, cian (`state-cool`) con lluvia o tormenta, cian apagado con nieve y gris (`muted-foreground`) con nubes o niebla. Manda el tiempo y, con cielo despejado o pocas nubes, la fase del día (`heroTone`). Temperatura a 5 rem (6,5 rem desde `sm`) y emoji del tiempo a la derecha, más pequeño en móvil.
+- **Próximas horas:** 24 columnas desplazables con "Ahora" resaltado en `primary/10`, probabilidad de lluvia en `state-cool-fg` y columnas extra de amanecer y ocaso en `state-light-fg`.
+- **Explorador:** selector de días en pastillas (`aria-pressed`, activa `primary/15`) sobre el gráfico del día y la lista de diez días. Lado a lado (gráfico / 22 rem) solo desde `2xl`, cuando el gráfico cabe entero; por debajo, apilados y la lista en dos columnas de cinco días desde `lg`. Barras de rango en una escala común, de `state-cool` a `state-light` pasando por `state-live`, con un punto en la temperatura actual en la fila de hoy.
+- **Rejilla de fichas:** 2 columnas, 4 desde `lg`, hueco de 0,75 rem. Cada ficha (`Tile`) es `.glass` `rounded-2xl`, alto mínimo 11,5 rem, con titular en versalitas de 0,6875 rem e icono de 14 px, cifra protagonista en `.tnum` y una línea de explicación al pie. La luna ocupa dos columnas con fecha y días en una fila de tres datos para no crecer en alto.
+- **Escalas de gravedad** (UV, calidad del aire): barra con `SEVERITY_GRADIENT` (`state-live` → `state-light` → `destructive` → `primary`) y un punto `foreground` con anillo `card` en el valor.
+- **Dibujos propios en SVG:** brújula del viento con flecha girada, medidor de presión de 960 a 1050 hPa, arco del sol y de la luna sobre el horizonte (`state-light` y `foreground`), y la fase de la luna con la parte iluminada siempre clara (`background` en claro, `foreground/85` en oscuro).
+- **Radar:** ficha de dos columnas y dos filas con el mapa sin interacción, animado (pausado con `prefers-reduced-motion` y con la pestaña oculta), cabecera sobre `card/90` en degradado y botón de ampliar. Al pulsarla se abre un `BottomSheet` con el mapa interactivo, reproducir/pausar, barra de tiempo y hora local; con `prefers-reduced-motion` se abre en pausa. Mapa base de OpenStreetMap; en tema oscuro se invierte con un filtro CSS (`invert` + `hue-rotate(180deg)`) en vez de usar otro proveedor.
+
+**The Data-Colour Exception.** En la sección Tiempo los tokens de estado hacen de colores de dato: `state-cool` es frío y lluvia, `state-light` es sol y calor moderado, `state-live` es aire limpio y UV bajo. No significan que un aparato esté sirviendo; fuera de esta sección sigue mandando The Serving-Only Rule. El ámbar (`state-heat`) no se usa en nada nuevo.
+
 ## Do's and Don'ts
 
 ### Do:
@@ -474,6 +492,7 @@ Transiciones de color de 300 ms (`ease-out`), halos ambientales de 1,6 s, entrad
 - `vacuum-tile.tsx` fija el rojo de batería baja como valor literal (`hsl(356 75% 38%)`) en lugar de un token; es una deriva, no una regla de color.
 - El login y el botón principal llevan `shadow-lg shadow-primary/20` y un resplandor de logo de `0 0 36px`; son residuos del vidrio heredado, no vocabulario de sombras.
 - `.text-gradient` existe pero la portada no lo usa; no se documenta como patrón.
+- La curva del gráfico del día (portada y Tiempo) va en `state-heat`, ámbar, para una temperatura que no es calefacción. Es anterior a la sección Tiempo y choca con The Heat-Is-Amber Rule; no se ha cambiado para no alterar la tarjeta de la portada.
 
 ## Kiosco del salón
 

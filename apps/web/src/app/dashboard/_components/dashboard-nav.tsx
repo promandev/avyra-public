@@ -8,6 +8,7 @@ import {
   Camera,
   Cat,
   ChevronDown,
+  CloudSun,
   House,
   Flame,
   Lightbulb,
@@ -115,6 +116,8 @@ const privateGroup: NavGroup = {
 /** Menú principal. Las secciones nuevas del hogar se añaden aquí, sueltas o en un grupo. */
 const primaryNav: NavEntry[] = [
   domoticsGroup,
+  // Sin `section`: el tiempo no se puede bloquear a un miembro, lo ven todos.
+  { href: '/dashboard/weather', labelKey: 'weather', icon: CloudSun, enabled: true },
   { href: '/dashboard/family', labelKey: 'family', icon: CalendarHeart, enabled: true, section: 'family' },
   { href: '/dashboard/printer', labelKey: 'printer', icon: Printer, enabled: true, section: 'printer' },
   { href: '/dashboard/shopping', labelKey: 'shopping', icon: ShoppingCart, enabled: true, section: 'shopping' },

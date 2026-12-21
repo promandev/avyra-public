@@ -94,7 +94,7 @@ function HourlyStrip({
         // código: la previsión oscila sin parar entre despejado y mayormente
         // despejado, que son iconos distintos pero el mismo tiempo, y marcar
         // eso como cambio devuelve el ruido que queríamos quitar.
-        const icon = wmoToEmoji(point.weatherCode);
+        const icon = wmoToEmoji(point.weatherCode, point.isDay);
         const changed =
           i === 0 || wmoToFamily(point.weatherCode) !== wmoToFamily(points[i - 1]!.weatherCode);
 
@@ -331,15 +331,7 @@ export async function WeatherWidget({ weather, hasAddress, showCurrent = true }:
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             {t('dayChart')}
           </h3>
-          <WeatherDayChart
-            points={todayHourly}
-            currentTime={currentTime}
-            labels={{
-              title: t('dayChart'),
-              now: t('now'),
-              chanceOfRain: t('chanceOfRain'),
-            }}
-          />
+          <WeatherDayChart points={todayHourly} currentTime={currentTime} title={t('dayChart')} />
         </div>
       )}
 
