@@ -1244,6 +1244,36 @@ export const cvFiles = pgTable(
   ],
 );
 
+export const CV_QUESTION_STATUSES = ['queued', 'answering', 'ready', 'failed'] as const;
+export type CvQuestionStatus = (typeof CV_QUESTION_STATUSES)[number];
+
+/** Preguntas del proceso de selección de una oferta; el dueño es el de la oferta. */
+export const cvQuestions = pgTable(
+  'cv_questions',
+  {
+    id: text('id').primaryKey(),
+    postingId: text('posting_id')
+      .notNull()
+      .references(() => cvPostings.id, { onDelete: 'cascade' }),
+    question: text('question').notNull(),
+    status: text('status', { enum: CV_QUESTION_STATUSES }).notNull().default('queued'),
+    answer: text('answer'),
+    /** Avisos para el dueño: lo que el banco no cubre o debe confirmar él. */
+    notes: jsonb('notes').$type<string[]>(),
+    errorCode: text('error_code'),
+    errorDetail: text('error_detail'),
+    bankVersion: integer('bank_version'),
+    queuedAt: timestamp('queued_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('cv_questions_posting_idx').on(t.postingId, t.createdAt),
+    index('cv_questions_status_idx').on(t.status, t.queuedAt),
+    check('cv_questions_status_chk', sql`${t.status} IN ('queued', 'answering', 'ready', 'failed')`),
+  ],
+);
+
 export const cvApiTokens = pgTable(
   'cv_api_tokens',
   {

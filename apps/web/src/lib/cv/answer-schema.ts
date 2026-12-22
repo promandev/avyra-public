@@ -72,6 +72,20 @@ export function buildSelectionSchema(bank: CvBank, langChoice: 'auto' | CvLang):
 
 export const LETTER_SCHEMA: JsonSchema = strictObject({ letter: { type: 'string', minLength: 1 } });
 
+export const QUESTION_SCHEMA: JsonSchema = strictObject({
+  answer: { type: 'string', minLength: 1 },
+  notes: { type: 'array', items: { type: 'string' } },
+});
+
+/** Respuesta a una pregunta y avisos para el dueño, o null si no tiene la forma pedida. */
+export function parseQuestionAnswer(value: unknown): { answer: string; notes: string[] } | null {
+  if (!value || typeof value !== 'object') return null;
+  const { answer, notes } = value as Record<string, unknown>;
+  const list = strings(notes);
+  if (typeof answer !== 'string' || !answer.trim() || !list) return null;
+  return { answer: answer.trim(), notes: list.map((n) => n.trim()).filter(Boolean) };
+}
+
 export interface SelectionAnswer {
   posting: { title: string; company: string; location: string };
   selection: CvSelection;

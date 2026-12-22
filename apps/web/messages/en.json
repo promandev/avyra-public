@@ -1640,7 +1640,8 @@
       "invalid_request": "Invalid data.",
       "cross_site": "Request rejected because it came from another site.",
       "conflict": "The bank changed while you were editing it.",
-      "invalid_bank": "The bank is not valid."
+      "invalid_bank": "The bank is not valid.",
+      "question_running": "The question is being answered. Wait for it to finish."
     },
     "bookmarklet": {
       "title": "Send from LinkedIn",
@@ -1765,6 +1766,22 @@
         "bankVersion": "Bank version",
         "bankNewer": "(v{version} now exists)",
         "postingText": "Posting text"
+      },
+      "questions": {
+        "title": "Selection process questions",
+        "hint": "Paste a question from the form or the recruiter. The answer comes from your bank and everything about this posting.",
+        "label": "Question",
+        "placeholder": "Which technologies do you prefer? Please list them briefly.",
+        "ask": "Ask",
+        "queued": "Queued",
+        "answering": "Writing the answer. I'll notify you when it's ready.",
+        "copy": "Copy answer",
+        "copied": "Copied",
+        "notes": "Only for you: check before sending",
+        "retry": "Retry",
+        "delete": "Delete question",
+        "deleteConfirm": "Delete this question and its answer?",
+        "noBank": "Upload your content bank in the Bank tab first."
       }
     },
     "editor": {

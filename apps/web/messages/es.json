@@ -1640,7 +1640,8 @@
       "invalid_request": "Datos no válidos.",
       "cross_site": "Petición rechazada por venir de otro sitio.",
       "conflict": "El banco ha cambiado mientras lo editabas.",
-      "invalid_bank": "El banco no es válido."
+      "invalid_bank": "El banco no es válido.",
+      "question_running": "La pregunta se está contestando. Espera a que termine."
     },
     "bookmarklet": {
       "title": "Enviar desde LinkedIn",
@@ -1765,6 +1766,22 @@
         "bankVersion": "Versión del banco",
         "bankNewer": "(ya existe la v{version})",
         "postingText": "Texto de la oferta"
+      },
+      "questions": {
+        "title": "Preguntas del proceso",
+        "hint": "Pega una pregunta del formulario o del reclutador. La respuesta sale de tu banco y de todo lo de esta oferta.",
+        "label": "Pregunta",
+        "placeholder": "Which technologies do you prefer? Please list them briefly.",
+        "ask": "Preguntar",
+        "queued": "En cola",
+        "answering": "Escribiendo la respuesta. Te aviso cuando esté.",
+        "copy": "Copiar respuesta",
+        "copied": "Copiada",
+        "notes": "Solo para ti: revisa antes de enviar",
+        "retry": "Reintentar",
+        "delete": "Borrar pregunta",
+        "deleteConfirm": "¿Borrar esta pregunta y su respuesta?",
+        "noBank": "Primero sube tu banco de contenido en la pestaña Banco."
       }
     },
     "editor": {

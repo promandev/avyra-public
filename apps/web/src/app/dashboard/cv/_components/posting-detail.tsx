@@ -31,6 +31,7 @@ import {
   type PostingDetail as Detail,
   type PostingFile,
 } from './api';
+import { Questions } from './questions';
 import { SelectionEditor } from './selection-editor';
 import { StatusBadge } from './status-badge';
 
@@ -174,6 +175,8 @@ export function PostingDetail({ initial }: { initial: Detail }) {
           <FileList files={[...cvFiles, ...letterFiles, ...attachments]} />
         </section>
       )}
+
+      <Questions postingId={detail.id} />
 
       {detail.approach && <Report detail={detail} bank={bank} />}
 

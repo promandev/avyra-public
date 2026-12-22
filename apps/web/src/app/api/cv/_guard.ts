@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
-import { MAX_POSTING_CHARS, MIN_POSTING_CHARS } from '@/lib/cv/prompt';
+import { MAX_POSTING_CHARS, MAX_QUESTION_CHARS, MIN_POSTING_CHARS, MIN_QUESTION_CHARS } from '@/lib/cv/prompt';
 import { getSuperAdminSession } from '@/lib/super-admin';
 import { isSameOriginRequest } from '@/lib/system-panel';
 
@@ -64,5 +64,7 @@ export const postingPatchSchema = z.object({
   location: optionalText(200),
   url: httpUrl,
 });
+
+export const questionSchema = z.object({ question: z.string().trim().min(MIN_QUESTION_CHARS).max(MAX_QUESTION_CHARS) });
 
 export const noStore = { 'cache-control': 'no-store' } as const;

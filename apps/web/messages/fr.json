@@ -1640,7 +1640,8 @@
       "invalid_request": "Données invalides.",
       "cross_site": "Requête refusée car elle venait d'un autre site.",
       "conflict": "La banque a changé pendant que vous la modifiiez.",
-      "invalid_bank": "La banque n'est pas valide."
+      "invalid_bank": "La banque n'est pas valide.",
+      "question_running": "La question est en cours de traitement. Attendez la fin."
     },
     "bookmarklet": {
       "title": "Envoyer depuis LinkedIn",
@@ -1765,6 +1766,22 @@
         "bankVersion": "Version de la banque",
         "bankNewer": "(la v{version} existe désormais)",
         "postingText": "Texte de l'offre"
+      },
+      "questions": {
+        "title": "Questions du processus de recrutement",
+        "hint": "Collez une question du formulaire ou du recruteur. La réponse vient de votre banque et de tout ce qui concerne cette offre.",
+        "label": "Question",
+        "placeholder": "Which technologies do you prefer? Please list them briefly.",
+        "ask": "Demander",
+        "queued": "En file d'attente",
+        "answering": "Rédaction de la réponse. Je vous préviens quand elle est prête.",
+        "copy": "Copier la réponse",
+        "copied": "Copiée",
+        "notes": "Pour vous seulement : à vérifier avant l'envoi",
+        "retry": "Réessayer",
+        "delete": "Supprimer la question",
+        "deleteConfirm": "Supprimer cette question et sa réponse ?",
+        "noBank": "Importez d'abord votre banque de contenu dans l'onglet Banque."
       }
     },
     "editor": {

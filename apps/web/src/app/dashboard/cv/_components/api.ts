@@ -97,6 +97,16 @@ export interface PostingDetail {
   files: PostingFile[];
 }
 
+export interface Question {
+  id: string;
+  question: string;
+  status: 'queued' | 'answering' | 'ready' | 'failed';
+  answer: string | null;
+  notes: string[];
+  errorCode: string | null;
+  createdAt: string;
+}
+
 export interface BankState {
   version: number;
   raw: string | null;

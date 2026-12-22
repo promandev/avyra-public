@@ -6,11 +6,14 @@ import { validateBank, type CvBank } from './bank.ts';
 import {
   createCvQueue,
   cvNotification,
+  cvQuestionNotification,
   runCvJob,
   type CvJob,
   type CvJobStore,
+  type CvQuestionJob,
   type GeneratedFile,
   type JobOutcome,
+  type QuestionOutcome,
   type SelectionRecord,
 } from './jobs.ts';
 import type { CvSelection } from './selection.ts';
@@ -48,11 +51,44 @@ interface Row extends CvJob {
   files: GeneratedFile[];
 }
 
-function makeStore(rows: Row[], withBank = true) {
+interface QuestionRow extends CvQuestionJob {
+  status: string;
+  outcome?: QuestionOutcome;
+}
+
+function makeQuestion(id: string, over: Partial<QuestionRow> = {}): QuestionRow {
+  return {
+    id,
+    postingId: 'p1',
+    userId: 'u1',
+    question: 'Which technologies do you prefer?',
+    posting: {
+      title: 'Senior Engineer', company: 'Contoso Ltd', location: 'Remote', url: null, postingText: POSTING,
+      selection: selectionEn, approach: 'Perfil técnico.', gaps: ['Kubernetes'], editorialWarnings: [], letterText: null,
+    },
+    history: [],
+    status: 'queued',
+    ...over,
+  };
+}
+
+function makeStore(rows: Row[], withBank = true, questions: QuestionRow[] = []) {
   const statuses: string[] = [];
   const store: CvJobStore & { rows: Row[]; statuses: string[] } = {
     rows,
     statuses,
+    async claimNextQuestion() {
+      const next = questions.find((q) => q.status === 'queued');
+      if (!next) return null;
+      next.status = 'answering';
+      statuses.push(`${next.id}:answering`);
+      return next;
+    },
+    async finishQuestion(id, outcome) {
+      const q = questions.find((x) => x.id === id)!;
+      q.status = outcome.ok ? 'ready' : 'failed';
+      q.outcome = outcome;
+    },
     async claimNext() {
       const next = rows.filter((r) => r.status === 'queued').sort((a, b) => a.queuedAt - b.queuedAt)[0];
       if (!next) return null;
@@ -375,4 +411,57 @@ test('jobs interrupted by a restart are marked failed before the queue starts', 
   assert.equal(store.rows[0]!.status, 'failed');
   assert.equal(store.rows[0]!.errorCode, 'interrupted');
   assert.equal(store.rows[1]!.status, 'ready');
+});
+
+test('a question is answered before a queued posting and leaves its own posting alone', async () => {
+  const asked = makeRow('p1', { status: 'ready', selection: selectionEn });
+  const q = makeQuestion('q1');
+  const store = makeStore([asked, makeRow('waiting')], true, [q]);
+  const worker = makeWorker([
+    { ok: true, output: { answer: ' TypeScript and React. ', notes: ['Preferencia deducida.', ' '] }, models: [] },
+    { ok: true, output: answerFor(selectionEn), models: [] },
+  ]);
+  const notified: string[] = [];
+  await createCvQueue(deps(store, worker, { notifyQuestion: async (job: CvQuestionJob) => void notified.push(job.id) })).kick();
+  assert.deepEqual(q.outcome, { ok: true, answer: 'TypeScript and React.', notes: ['Preferencia deducida.'], bankVersion: 3 });
+  assert.equal(store.statuses[0], 'q1:answering');
+  assert.ok(!store.statuses.some((s) => s.startsWith('p1:')));
+  assert.equal(asked.status, 'ready');
+  assert.equal(store.rows[1]!.status, 'ready');
+  assert.deepEqual(notified, ['q1']);
+});
+
+test('a question asked while a CV is generated runs before the next posting', async () => {
+  const questions: QuestionRow[] = [];
+  const store = makeStore([makeRow('a', { queuedAt: 1 }), makeRow('b', { queuedAt: 2 })], true, questions);
+  const worker = makeWorker([
+    { ok: true, output: answerFor(selectionEn), models: [] },
+    { ok: true, output: { answer: 'Yes.', notes: [] }, models: [] },
+    { ok: true, output: answerFor(selectionEn), models: [] },
+  ]);
+  const save = store.saveSelection.bind(store);
+  store.saveSelection = async (id, record) => {
+    if (id === 'a') questions.push(makeQuestion('q1'));
+    await save(id, record);
+  };
+  await createCvQueue(deps(store, worker)).kick();
+  assert.deepEqual(store.statuses, ['a:selecting', 'a:rendering', 'q1:answering', 'b:selecting', 'b:rendering']);
+});
+
+test('question failures keep a readable code', async () => {
+  const run = async (answer: ClaudeResult | null, withBank = true) => {
+    const q = makeQuestion('q1');
+    await createCvQueue(deps(makeStore([], withBank, [q]), makeWorker(answer ? [answer] : []))).kick();
+    assert.ok(q.outcome && !q.outcome.ok);
+    return q.outcome.code;
+  };
+  assert.equal(await run({ ok: false, code: 'usage_limit', message: 'limit' }), 'usage_limit');
+  assert.equal(await run({ ok: true, output: { answer: ' ', notes: [] }, models: [] }), 'invalid_output');
+  assert.equal(await run(null, false), 'no_bank');
+});
+
+test('the question notification opens its posting', () => {
+  const payload = cvQuestionNotification(makeQuestion('q1', { question: 'x'.repeat(300) }), { ok: true, answer: 'a', notes: [], bankVersion: 1 });
+  assert.equal(payload.url, '/dashboard/cv/p1');
+  assert.equal(payload.body.length, 118);
 });

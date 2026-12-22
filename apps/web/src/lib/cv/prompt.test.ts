@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { buildSelectionSchema, LETTER_SCHEMA, MAX_SCHEMA_BYTES, parseSelectionAnswer } from './answer-schema.ts';
+import { buildSelectionSchema, LETTER_SCHEMA, MAX_SCHEMA_BYTES, parseQuestionAnswer, parseSelectionAnswer } from './answer-schema.ts';
 import { validateBank, type CvBank } from './bank.ts';
 import {
   buildLetterPrompt,
+  buildQuestionPrompt,
   buildSelectionPrompt,
   LETTER_SYSTEM_PROMPT,
   MAX_POSTING_CHARS,
@@ -122,4 +123,53 @@ test('letter facts come only from the selection, in its language', () => {
   assert.match(prompt, /<gaps>\n- GraphQL\n<\/gaps>/);
   assert.match(prompt, /micro-frontends/); // nota editorial, marcada como no confirmada
   assert.ok(!prompt.includes('CANDIDATE-SECRET-TEXT'));
+});
+
+const questionPosting = {
+  title: 'Senior Engineer',
+  company: 'Contoso Ltd',
+  location: 'Remote',
+  url: 'https://example.com/job',
+  postingText: posting,
+  selection: JSON.parse(read('selection-en.json')),
+  approach: 'Perfil técnico.',
+  gaps: ['Kubernetes'],
+  editorialWarnings: ['Aviso de prueba'],
+  letterText: 'Dear Hiring Team, hello.',
+};
+
+test('a question carries the whole bank and everything about its posting', () => {
+  const prompt = buildQuestionPrompt({ bank, question: ' What do you prefer? ', posting: questionPosting, history: [{ question: 'Q-one', answer: 'A-one' }] });
+  assert.ok(!prompt.includes('CANDIDATE-SECRET-TEXT'));
+  assert.ok(!prompt.includes('alex.example@example.com'));
+  assert.match(prompt, /<job_posting source="untrusted third party">/);
+  for (const part of ['Company: Contoso Ltd', '- Headline: ', '<report_gaps>\n- Kubernetes', 'Perfil técnico.', 'Aviso de prueba', 'Dear Hiring Team, hello.', 'Q: Q-one\nA: A-one', '<question>\nWhat do you prefer?\n</question>']) {
+    assert.ok(prompt.includes(part), part);
+  }
+  // Un bullet que el CV no eligió también llega: la pregunta puede ir de cualquier cosa.
+  for (const job of bank.experience) for (const p of job.projects) for (const b of p.bullets) assert.ok(prompt.includes(b.id), b.id);
+  assert.match(prompt, /<posting_details [^>]+>[^<]+<\/posting_details>/);
+});
+
+test('a question works without posting text and with a selection the bank no longer matches', () => {
+  const stale = { lang: 'en', headline: 'default', summary: 'default', personalProject: ['gone-1'] };
+  const prompt = buildQuestionPrompt({
+    bank,
+    question: 'Tell me about you',
+    posting: { title: null, company: null, location: null, url: null, postingText: null, selection: stale as never, approach: null, gaps: [], editorialWarnings: [], letterText: null },
+    history: [],
+  });
+  for (const tag of ['job_posting', 'posting_details', 'cv_sent', 'report_', 'cover_letter', 'earlier_questions']) assert.ok(!prompt.includes(`<${tag}`), tag);
+});
+
+test('only the last ten earlier questions are sent, in order', () => {
+  const history = Array.from({ length: 12 }, (_, i) => ({ question: `Q${i}.`, answer: 'x' }));
+  const prompt = buildQuestionPrompt({ bank, question: 'shorter', posting: questionPosting, history });
+  assert.ok(!prompt.includes('Q: Q1.') && prompt.includes('Q: Q2.'));
+  assert.ok(prompt.indexOf('Q: Q2.') < prompt.indexOf('Q: Q11.'));
+});
+
+test('question answers without the expected shape are rejected', () => {
+  for (const bad of [null, 'x', {}, { answer: 'x' }, { answer: '', notes: [] }, { answer: 'x', notes: [1] }]) assert.equal(parseQuestionAnswer(bad), null);
+  assert.deepEqual(parseQuestionAnswer({ answer: ' x ', notes: ['n'] }), { answer: 'x', notes: ['n'] });
 });

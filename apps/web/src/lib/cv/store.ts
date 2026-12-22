@@ -1,11 +1,12 @@
 import 'server-only';
-import { and, asc, desc, eq, inArray, notInArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lt, ne, notInArray, sql } from 'drizzle-orm';
 
-import { cvBankVersions, cvFiles, cvPostings, getDb, type CvFileKind, type CvPosting } from '@pradomotica/db';
+import { cvBankVersions, cvFiles, cvPostings, cvQuestions, getDb, type CvFileKind, type CvPosting } from '@pradomotica/db';
 import { newId } from '../id';
 import { parseBank, validateBank, type BankWarning, type CvBank } from './bank';
 import type { CvJob, CvJobStore, GeneratedFile, JobOutcome } from './jobs';
 import { postingSlug } from './naming';
+import { MAX_QUESTION_HISTORY } from './prompt';
 import type { CvSelection } from './selection';
 
 /**
@@ -407,6 +408,57 @@ export async function saveRenderedLetter(id: string, text: string, files: Genera
     .where(eq(cvPostings.id, id));
 }
 
+// ── Preguntas ───────────────────────────────────────────────────────────────
+// La oferta ya viene comprobada como del usuario en las rutas; aun así, borrar
+// y reintentar exigen que la pregunta sea de esa oferta.
+
+export async function listQuestions(postingId: string) {
+  const rows = await getDb()
+    .select()
+    .from(cvQuestions)
+    .where(eq(cvQuestions.postingId, postingId))
+    .orderBy(asc(cvQuestions.createdAt));
+  return rows.map((q) => ({
+    id: q.id,
+    question: q.question,
+    status: q.status,
+    answer: q.answer,
+    notes: q.notes ?? [],
+    errorCode: q.errorCode,
+    createdAt: q.createdAt,
+  }));
+}
+
+export async function createQuestion(postingId: string, question: string): Promise<string> {
+  const id = newId();
+  const now = new Date();
+  await getDb().insert(cvQuestions).values({ id, postingId, question, queuedAt: now, createdAt: now, updatedAt: now });
+  return id;
+}
+
+/** `busy` si se está contestando: la condición va en el DELETE para no competir con la cola. */
+export async function deleteQuestion(postingId: string, id: string): Promise<'ok' | 'busy' | 'not_found'> {
+  const own = and(eq(cvQuestions.id, id), eq(cvQuestions.postingId, postingId));
+  const rows = await getDb()
+    .delete(cvQuestions)
+    .where(and(own, ne(cvQuestions.status, 'answering')))
+    .returning({ id: cvQuestions.id });
+  if (rows.length) return 'ok';
+  const [left] = await getDb().select({ id: cvQuestions.id }).from(cvQuestions).where(own).limit(1);
+  return left ? 'busy' : 'not_found';
+}
+
+/** Vuelve a encolar una pregunta fallida; false si no existe o no había fallado. */
+export async function retryQuestion(postingId: string, id: string): Promise<boolean> {
+  const now = new Date();
+  const rows = await getDb()
+    .update(cvQuestions)
+    .set({ status: 'queued', errorCode: null, errorDetail: null, queuedAt: now, updatedAt: now })
+    .where(and(eq(cvQuestions.id, id), eq(cvQuestions.postingId, postingId), eq(cvQuestions.status, 'failed')))
+    .returning({ id: cvQuestions.id });
+  return rows.length > 0;
+}
+
 // ── Importación desde el PC ─────────────────────────────────────────────────
 
 export class CvPostingBusy extends Error {
@@ -488,6 +540,63 @@ export async function upsertImportedPosting(userId: string, slug: string, p: Imp
 // ── Cola ────────────────────────────────────────────────────────────────────
 
 export const cvJobStore: CvJobStore = {
+  async claimNextQuestion() {
+    const db = getDb();
+    const [row] = await db
+      .update(cvQuestions)
+      .set({ status: 'answering', errorCode: null, errorDetail: null, updatedAt: new Date() })
+      .where(
+        sql`${cvQuestions.id} = (
+          SELECT ${cvQuestions.id} FROM ${cvQuestions}
+          WHERE ${cvQuestions.status} = 'queued'
+          ORDER BY ${cvQuestions.queuedAt}, ${cvQuestions.createdAt}
+          LIMIT 1
+          FOR UPDATE SKIP LOCKED
+        )`,
+      )
+      .returning();
+    if (!row) return null;
+    const [posting] = await db.select().from(cvPostings).where(eq(cvPostings.id, row.postingId)).limit(1);
+    // La oferta se borró entre medias y la pregunta se fue con ella.
+    if (!posting) return null;
+    const earlier = await db
+      .select({ question: cvQuestions.question, answer: cvQuestions.answer })
+      .from(cvQuestions)
+      .where(and(eq(cvQuestions.postingId, row.postingId), eq(cvQuestions.status, 'ready'), lt(cvQuestions.createdAt, row.createdAt)))
+      .orderBy(desc(cvQuestions.createdAt))
+      .limit(MAX_QUESTION_HISTORY);
+    return {
+      id: row.id,
+      postingId: posting.id,
+      userId: posting.userId,
+      question: row.question,
+      posting: {
+        title: posting.title,
+        company: posting.company,
+        location: posting.location,
+        url: posting.url,
+        postingText: posting.postingText,
+        selection: (posting.selection as CvSelection | null) ?? null,
+        approach: posting.approach,
+        gaps: posting.gaps ?? [],
+        editorialWarnings: posting.editorialWarnings ?? [],
+        letterText: posting.letterText,
+      },
+      history: earlier.reverse().map((q) => ({ question: q.question, answer: q.answer ?? '' })),
+    };
+  },
+
+  async finishQuestion(id, outcome) {
+    await getDb()
+      .update(cvQuestions)
+      .set(
+        outcome.ok
+          ? { status: 'ready', answer: outcome.answer, notes: outcome.notes, bankVersion: outcome.bankVersion, errorCode: null, errorDetail: null, updatedAt: new Date() }
+          : { status: 'failed', errorCode: outcome.code, errorDetail: outcome.detail, updatedAt: new Date() },
+      )
+      .where(eq(cvQuestions.id, id));
+  },
+
   async claimNext() {
     const [row] = await getDb()
       .update(cvPostings)
@@ -557,6 +666,16 @@ export const cvJobStore: CvJobStore = {
   },
 
   async failInterrupted() {
+    const questions = await getDb()
+      .update(cvQuestions)
+      .set({
+        status: 'failed',
+        errorCode: 'interrupted',
+        errorDetail: 'The app restarted while this question was being answered',
+        updatedAt: new Date(),
+      })
+      .where(eq(cvQuestions.status, 'answering'))
+      .returning({ id: cvQuestions.id });
     const rows = await getDb()
       .update(cvPostings)
       .set({
@@ -567,6 +686,6 @@ export const cvJobStore: CvJobStore = {
       })
       .where(inArray(cvPostings.status, ['selecting', 'rendering']))
       .returning({ id: cvPostings.id });
-    return rows.length;
+    return rows.length + questions.length;
   },
 };

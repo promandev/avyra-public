@@ -2,7 +2,7 @@ import 'server-only';
 
 import { env } from '../env';
 import { sendPushToUser } from '../push';
-import { createCvQueue, cvNotification, type CvQueue } from './jobs';
+import { createCvQueue, cvNotification, cvQuestionNotification, type CvQueue } from './jobs';
 import { cvJobStore } from './store';
 import { createWorkerClient, createWorkerLock, type CvWorker, type WorkerLock } from './worker';
 
@@ -30,6 +30,7 @@ export function cvRuntime(): CvRuntime {
     worker,
     lock,
     notify: (job, outcome) => sendPushToUser(job.userId, cvNotification(job, outcome)),
+    notifyQuestion: (job, outcome) => sendPushToUser(job.userId, cvQuestionNotification(job, outcome)),
     log: (message) => console.log(message),
   });
   const runtime = { worker, lock, queue };

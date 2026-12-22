@@ -7,10 +7,26 @@
  * Next: el almacén, el worker y el aviso se inyectan (ver `runtime.ts`).
  */
 
-import { MAX_SCHEMA_BYTES, buildSelectionSchema, LETTER_SCHEMA, parseSelectionAnswer, type SelectionAnswer } from './answer-schema.ts';
+import {
+  MAX_SCHEMA_BYTES,
+  buildSelectionSchema,
+  LETTER_SCHEMA,
+  parseQuestionAnswer,
+  parseSelectionAnswer,
+  QUESTION_SCHEMA,
+  type SelectionAnswer,
+} from './answer-schema.ts';
 import type { CvBank } from './bank';
 import { cvFileName, letterFileName } from './naming.ts';
-import { buildLetterPrompt, buildSelectionPrompt, LETTER_SYSTEM_PROMPT, SELECTION_SYSTEM_PROMPT } from './prompt.ts';
+import {
+  buildLetterPrompt,
+  buildQuestionPrompt,
+  buildSelectionPrompt,
+  LETTER_SYSTEM_PROMPT,
+  QUESTION_SYSTEM_PROMPT,
+  SELECTION_SYSTEM_PROMPT,
+  type QuestionPromptInput,
+} from './prompt.ts';
 import { MissingTranslation, renderCvBody, renderLetterBody, UnknownId } from './render.ts';
 import { validateSelection, type CvLang, type CvSelection } from './selection.ts';
 import type { CvWorker, WorkerFailureCode, WorkerLock } from './worker';
@@ -68,7 +84,19 @@ export interface SelectionRecord {
   location: string | null;
 }
 
+/** Pregunta del proceso de selección, con todo lo que se sabe de su oferta. */
+export interface CvQuestionJob extends Omit<QuestionPromptInput, 'bank'> {
+  id: string;
+  postingId: string;
+  userId: string;
+}
+
+export type QuestionOutcome = { ok: true; answer: string; notes: string[]; bankVersion: number } | StepFailure;
+
 export interface CvJobStore {
+  /** Pasa la pregunta encolada más antigua a `answering` y la devuelve (o null si no hay). */
+  claimNextQuestion(): Promise<CvQuestionJob | null>;
+  finishQuestion(id: string, outcome: QuestionOutcome): Promise<void>;
   /** Pasa la oferta encolada más antigua a `selecting` y la devuelve (o null si no hay). */
   claimNext(): Promise<CvJob | null>;
   setStatus(id: string, status: 'selecting' | 'rendering'): Promise<void>;
@@ -90,6 +118,7 @@ export interface CvJobDeps {
   /** Espera entre intentos cuando el worker está ocupado (tests: 0). */
   sleep?: (ms: number) => Promise<void>;
   notify?: (job: CvJob, outcome: JobOutcome) => Promise<void>;
+  notifyQuestion?: (job: CvQuestionJob, outcome: QuestionOutcome) => Promise<void>;
   log?: (message: string) => void;
 }
 
@@ -275,6 +304,32 @@ export async function runCvJob(job: CvJob, deps: CvJobDeps): Promise<JobOutcome>
   }
 }
 
+/** Contesta una pregunta ya reclamada. Nunca lanza y no toca la oferta. */
+export async function runCvQuestion(job: CvQuestionJob, deps: CvJobDeps): Promise<QuestionOutcome> {
+  try {
+    const current = await deps.store.currentBank(job.userId);
+    if (!current) return fail('no_bank', 'There is no content bank yet');
+    const prompt = buildQuestionPrompt({ bank: current.bank, question: job.question, posting: job.posting, history: job.history });
+    const res = await callWorker(deps, () => deps.worker.claude({ system: QUESTION_SYSTEM_PROMPT, prompt, schema: QUESTION_SCHEMA }));
+    if (!res.ok) return fail(res.code, res.message);
+    const parsed = parseQuestionAnswer(res.output);
+    if (!parsed) return fail('invalid_output', 'The answer has no text');
+    return { ok: true, ...parsed, bankVersion: current.version };
+  } catch (err) {
+    return fail('failed', err instanceof Error ? err.message : String(err));
+  }
+}
+
+export function cvQuestionNotification(job: Pick<CvQuestionJob, 'id' | 'postingId' | 'question'>, outcome: QuestionOutcome) {
+  const question = job.question.length > 120 ? `${job.question.slice(0, 117)}…` : job.question;
+  return {
+    title: outcome.ok ? '💬 Respuesta lista' : '⚠️ No se pudo contestar la pregunta',
+    body: outcome.ok ? question : `${question}: ${outcome.code}`,
+    url: `/dashboard/cv/${job.postingId}`,
+    tag: `cv-question-${job.id}`,
+  };
+}
+
 /** Texto del aviso al terminar (los avisos de la app van en español). */
 export function cvNotification(job: Pick<CvJob, 'id' | 'title' | 'company'>, outcome: JobOutcome) {
   const what = [job.title, job.company].filter(Boolean).join(' · ') || 'la oferta';
@@ -299,20 +354,33 @@ export function createCvQueue(deps: CvJobDeps): CvQueue {
   let again = false;
   let current: Promise<void> = Promise.resolve();
 
+  async function tellOwner(send: Promise<void> | undefined) {
+    try {
+      await send;
+    } catch (err) {
+      deps.log?.(`[cv] notify failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
   async function drain() {
     do {
       again = false;
       for (;;) {
+        // Las preguntas van primero: suele haber alguien rellenando un formulario.
+        const question = await deps.store.claimNextQuestion();
+        if (question) {
+          const outcome = await runCvQuestion(question, deps);
+          await deps.store.finishQuestion(question.id, outcome);
+          if (!outcome.ok) deps.log?.(`[cv] question ${question.id} failed: ${outcome.code} ${outcome.detail.slice(0, 200)}`);
+          await tellOwner(deps.notifyQuestion?.(question, outcome));
+          continue;
+        }
         const job = await deps.store.claimNext();
         if (!job) break;
         const outcome = await runCvJob(job, deps);
         await deps.store.finish(job.id, outcome);
         if (!outcome.ok) deps.log?.(`[cv] ${job.id} failed: ${outcome.code} ${outcome.detail.slice(0, 200)}`);
-        try {
-          await deps.notify?.(job, outcome);
-        } catch (err) {
-          deps.log?.(`[cv] notify failed: ${err instanceof Error ? err.message : String(err)}`);
-        }
+        await tellOwner(deps.notify?.(job, outcome));
       }
     } while (again);
   }
