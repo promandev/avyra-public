@@ -45,6 +45,9 @@ const schema = z.object({
   // Sidecar de la sección Currículum (Claude Code + tectonic). Sin ella la
   // sección se muestra, pero generar y compilar dicen "no configurado".
   CV_WORKER_URL: z.string().url().optional(),
+  // Socket Unix de pc-power (encender, suspender y apagar el PC). Sin ella la
+  // pestaña PC de Sistema sale "no configurada".
+  PC_POWER_SOCKET: z.string().optional(),
 });
 
 // Durante el build de Docker (SKIP_ENV_VALIDATION=1) no hay vars disponibles.

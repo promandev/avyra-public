@@ -114,6 +114,7 @@ services:
       VAULT_PUBLIC_URL: ${VAULT_PUBLIC_URL:-}
       VAULT_BACKUP_DIR: /vault-backups
       CV_WORKER_URL: http://cv-worker:8091
+      PC_POWER_SOCKET: /run/pc-power/pc-power.sock
       # Sección Sistema: explorador de archivos con escritura sobre el home del
       # host (pedido así por el dueño) y datos del exportador de SSH.
       PANEL_FILE_ROOT: ${PANEL_FILE_ROOT:-/home/youruser}
@@ -125,6 +126,8 @@ services:
       - ./data/vault-backups:/vault-backups:ro
       # Mismo path dentro y fuera, para que las rutas que enseña coincidan.
       - ${PANEL_FILE_ROOT:-/home/youruser}:${PANEL_FILE_ROOT:-/home/youruser}
+      # La carpeta, no el socket: si pc-power se reinicia, el socket es otro.
+      - ./data/pc-power/run:/run/pc-power
     networks:
       - internal
 
@@ -289,6 +292,29 @@ services:
       CV_CLAUDE_MODEL: ${CV_CLAUDE_MODEL:-opus}
     networks:
       - internal
+
+  # ── Encendido del PC ─────────────────────────────────────────────────────────
+  # Despierta el PC con Wake-on-LAN y lo suspende o apaga por SSH (sección
+  # Sistema → PC). Va en la red del host porque un broadcast no sale del bridge
+  # de Docker. No abre ningún puerto: `app` le habla por un socket Unix en
+  # data/pc-power/run. La clave SSH vive en data/pc-power/ssh, sólo para root, y
+  # en el PC no vale más que para esas acciones. ~20 MB de RAM.
+  #
+  # Puesta en marcha: infra/windows/README.md. Se construye en la Pi
+  # (`docker compose up -d --build pc-power`), no va por Watchtower.
+  pc-power:
+    build: ./pc-power
+    restart: unless-stopped
+    logging: *default-logging
+    network_mode: host
+    environment:
+      TZ: Europe/Madrid
+      PC_MAC: ${PC_MAC:-}
+      PC_HOST: ${PC_HOST:-}
+      PANEL_GID: ${PANEL_GID:-1000}
+    volumes:
+      - ./data/pc-power/run:/run/pc-power
+      - ./data/pc-power/ssh:/secrets:ro
 
   # ── Bóveda de contraseñas ────────────────────────────────────────────────────
   # Vaultwarden: servidor compatible con Bitwarden, así que valen sus apps

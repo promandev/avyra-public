@@ -42,6 +42,8 @@ import type {
   SecurityReport,
   SystemMetrics,
 } from '@/lib/system-panel-types';
+import { PcTab } from './pc-tab';
+import { postJson, request, usePoll } from './shared';
 
 const METRICS_POLL_MS = 5_000;
 const SECURITY_POLL_MS = 60_000;
@@ -49,47 +51,13 @@ const SECURITY_POLL_MS = 60_000;
 const EXPORT_STALE_MS = 15 * 60_000;
 const NOTICE_MS = 6_000;
 
-const TABS = ['overview', 'files', 'security'] as const;
+const TABS = ['overview', 'pc', 'files', 'security'] as const;
 type Tab = (typeof TABS)[number];
 
 const isTab = (value: string | null): value is Tab =>
   value !== null && (TABS as readonly string[]).includes(value);
 
 type Notice = { kind: 'ok' | 'error'; text: string };
-
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, { cache: 'no-store', ...init });
-  const data = (await res.json().catch(() => ({}))) as { error?: unknown };
-  if (!res.ok) throw new Error(typeof data.error === 'string' ? data.error : `HTTP ${res.status}`);
-  return data as T;
-}
-
-const postJson = <T,>(url: string, body: unknown) =>
-  request<T>(url, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-
-/** Sondeo que no se solapa consigo mismo y descansa con la pestaña oculta. */
-function usePoll(load: () => Promise<void>, everyMs: number, enabled: boolean) {
-  const inflight = useRef(false);
-  useEffect(() => {
-    if (!enabled) return;
-    const tick = async () => {
-      if (inflight.current || document.hidden) return;
-      inflight.current = true;
-      try {
-        await load();
-      } finally {
-        inflight.current = false;
-      }
-    };
-    void tick();
-    const id = setInterval(tick, everyMs);
-    return () => clearInterval(id);
-  }, [load, everyMs, enabled]);
-}
 
 function formatBytes(n: number): string {
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -856,7 +824,7 @@ export function SystemClient({ filesRoot }: { filesRoot: string | null }) {
         role="tablist"
         aria-label={t('title')}
         onKeyDown={onTabKey}
-        className="mb-6 inline-flex rounded-full border border-border/60 p-1"
+        className="mb-6 inline-flex max-w-full overflow-x-auto rounded-full border border-border/60 p-1"
       >
         {TABS.map((id) => {
           const selected = tab === id;
@@ -895,6 +863,7 @@ export function SystemClient({ filesRoot }: { filesRoot: string | null }) {
 
       <div id="system-panel" role="tabpanel" aria-labelledby={`system-tab-${tab}`}>
         {tab === 'overview' && <Overview metrics={metrics} error={metricsError} />}
+        {tab === 'pc' && <PcTab notify={setNotice} />}
         {tab === 'files' && <Files root={filesRoot} notify={setNotice} />}
         {tab === 'security' && <Security report={security} checkedAt={securityCheckedAt} error={securityError} />}
       </div>
