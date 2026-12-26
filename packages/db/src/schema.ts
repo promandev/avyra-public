@@ -1155,6 +1155,8 @@ export const cvBankVersions = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     version: integer('version').notNull(),
+    /** `major.minor.patch`, solo para enseñarla (ver `lib/cv/version-label.ts`). NULL en filas anteriores. */
+    label: text('label'),
     /** El texto tal cual se guardó: el PC recibe exactamente este fichero. */
     raw: text('raw').notNull(),
     content: jsonb('content').notNull(),

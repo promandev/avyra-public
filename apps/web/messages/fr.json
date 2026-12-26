@@ -1725,6 +1725,8 @@
       "overwrite": "Enregistrer par-dessus la v{version}",
       "discard": "Abandonner mes modifications",
       "save": "Enregistrer la version",
+      "major": "Version majeure",
+      "majorHint": "Pour les grands changements, comme un nouvel emploi. Sinon, le numéro augmente tout seul selon ce qui change.",
       "upload": "Importer un fichier",
       "download": "Télécharger",
       "revert": "Annuler les modifications",

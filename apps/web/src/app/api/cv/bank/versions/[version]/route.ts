@@ -24,7 +24,7 @@ export async function GET(req: Request, { params }: Ctx) {
     headers: {
       'content-type': 'application/json; charset=utf-8',
       'cache-control': 'private, no-store',
-      ...(view ? {} : { 'content-disposition': contentDisposition(`content-bank.v${row.version}.json`) }),
+      ...(view ? {} : { 'content-disposition': contentDisposition(`content-bank.v${row.label}.json`) }),
     },
   });
 }
@@ -44,7 +44,7 @@ export async function POST(req: Request, { params }: Ctx) {
   const result = await saveBank(gate.userId, row.raw, parsed.data.baseVersion, 'app');
   if (result.status === 'invalid') return NextResponse.json({ error: 'invalid_bank', errors: result.errors }, { status: 422 });
   if (result.status === 'conflict') {
-    return NextResponse.json({ error: 'conflict', version: result.version, hash: result.hash }, { status: 409 });
+    return NextResponse.json({ error: 'conflict', version: result.version, label: result.label, hash: result.hash }, { status: 409 });
   }
   return NextResponse.json(result);
 }

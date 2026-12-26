@@ -643,6 +643,10 @@ export async function register() {
         );
         CREATE INDEX IF NOT EXISTS "cv_questions_posting_idx" ON "cv_questions" ("posting_id", "created_at");
         CREATE INDEX IF NOT EXISTS "cv_questions_status_idx" ON "cv_questions" ("status", "queued_at");
+
+        -- Etiquetas de las versiones del banco (0030). No es crítica: sólo la usa esa sección.
+        ALTER TABLE "cv_bank_versions" ADD COLUMN IF NOT EXISTS "label" text;
+        UPDATE "cv_bank_versions" SET "label" = '1.' || ("version" - 1) || '.0' WHERE "label" IS NULL;
       `);
       console.log('[db] Schema fallback applied');
 

@@ -8,6 +8,7 @@ import type { CvJob, CvJobStore, GeneratedFile, JobOutcome } from './jobs';
 import { postingSlug } from './naming';
 import { MAX_QUESTION_HISTORY } from './prompt';
 import type { CvSelection } from './selection';
+import { classifyChange, FIRST_LABEL, labelOf, nextLabel } from './version-label';
 
 /**
  * Acceso a la BD de la sección Currículum: la cola (implementa `CvJobStore`),
@@ -57,6 +58,8 @@ async function replaceFiles(postingId: string, kinds: readonly CvFileKind[], fil
 
 export interface BankVersionRow {
   version: number;
+  /** `major.minor.patch`: solo para enseñarla. */
+  label: string;
   raw: string;
   hash: string;
   source: 'app' | 'pc' | 'import';
@@ -67,6 +70,7 @@ export async function getCurrentBankRow(userId: string): Promise<BankVersionRow 
   const [row] = await getDb()
     .select({
       version: cvBankVersions.version,
+      label: cvBankVersions.label,
       raw: cvBankVersions.raw,
       hash: cvBankVersions.hash,
       source: cvBankVersions.source,
@@ -76,7 +80,7 @@ export async function getCurrentBankRow(userId: string): Promise<BankVersionRow 
     .where(eq(cvBankVersions.userId, userId))
     .orderBy(desc(cvBankVersions.version))
     .limit(1);
-  return row ?? null;
+  return row ? { ...row, label: labelOf(row) } : null;
 }
 
 export async function getCurrentBank(userId: string): Promise<{ version: number; bank: CvBank } | null> {
@@ -92,30 +96,39 @@ export async function getCurrentBank(userId: string): Promise<{ version: number;
 }
 
 export type SaveBankResult =
-  | { status: 'saved'; version: number; hash: string; warnings: BankWarning[] }
-  | { status: 'unchanged'; version: number; hash: string; warnings: BankWarning[] }
-  | { status: 'conflict'; version: number; hash: string }
+  | { status: 'saved'; version: number; label: string; hash: string; warnings: BankWarning[] }
+  | { status: 'unchanged'; version: number; label: string; hash: string; warnings: BankWarning[] }
+  | { status: 'conflict'; version: number; label: string | null; hash: string }
   | { status: 'invalid'; errors: string[] };
 
 /**
  * Guarda una versión nueva si `baseVersion` es la actual (0 si aún no hay
- * banco). Un banco igual salvo el formato no crea versión.
+ * banco). Un banco igual salvo el formato no crea versión. La etiqueta sale de
+ * comparar con la actual; `major` la sube a la siguiente versión mayor.
  */
 export async function saveBank(
   userId: string,
   raw: string,
   baseVersion: number,
   source: 'app' | 'pc' | 'import',
+  { major = false }: { major?: boolean } = {},
 ): Promise<SaveBankResult> {
   const parsed = parseBank(raw);
   if (!parsed.ok) return { status: 'invalid', errors: parsed.errors };
   const current = await getCurrentBankRow(userId);
   const currentVersion = current?.version ?? 0;
   if (current && current.hash === parsed.hash) {
-    return { status: 'unchanged', version: current.version, hash: current.hash, warnings: parsed.warnings };
+    return { status: 'unchanged', version: current.version, label: current.label, hash: current.hash, warnings: parsed.warnings };
   }
   if (baseVersion !== currentVersion) {
-    return { status: 'conflict', version: currentVersion, hash: current?.hash ?? '' };
+    return { status: 'conflict', version: currentVersion, label: current?.label ?? null, hash: current?.hash ?? '' };
+  }
+  let label = FIRST_LABEL;
+  if (current) {
+    const previous = parseBank(current.raw);
+    // Si el banco anterior ya no pasa la validación no se puede comparar: minor.
+    const bump = major ? 'major' : previous.ok ? classifyChange(previous.bank, parsed.bank) : 'minor';
+    label = nextLabel(current.label, bump);
   }
   try {
     await getDb()
@@ -124,6 +137,7 @@ export async function saveBank(
         id: newId(),
         userId,
         version: currentVersion + 1,
+        label,
         raw,
         content: JSON.parse(raw),
         hash: parsed.hash,
@@ -132,16 +146,17 @@ export async function saveBank(
   } catch (err) {
     // Dos guardados a la vez: el índice único (usuario, versión) frena al segundo.
     const latest = await getCurrentBankRow(userId);
-    if (latest && latest.version !== currentVersion) return { status: 'conflict', version: latest.version, hash: latest.hash };
+    if (latest && latest.version !== currentVersion) return { status: 'conflict', version: latest.version, label: latest.label, hash: latest.hash };
     throw err;
   }
-  return { status: 'saved', version: currentVersion + 1, hash: parsed.hash, warnings: parsed.warnings };
+  return { status: 'saved', version: currentVersion + 1, label, hash: parsed.hash, warnings: parsed.warnings };
 }
 
 export async function listBankVersions(userId: string) {
-  return getDb()
+  const rows = await getDb()
     .select({
       version: cvBankVersions.version,
+      label: cvBankVersions.label,
       hash: cvBankVersions.hash,
       source: cvBankVersions.source,
       createdAt: cvBankVersions.createdAt,
@@ -150,12 +165,14 @@ export async function listBankVersions(userId: string) {
     .from(cvBankVersions)
     .where(eq(cvBankVersions.userId, userId))
     .orderBy(desc(cvBankVersions.version));
+  return rows.map((row) => ({ ...row, label: labelOf(row) }));
 }
 
 export async function getBankVersion(userId: string, version: number): Promise<BankVersionRow | null> {
   const [row] = await getDb()
     .select({
       version: cvBankVersions.version,
+      label: cvBankVersions.label,
       raw: cvBankVersions.raw,
       hash: cvBankVersions.hash,
       source: cvBankVersions.source,
@@ -164,7 +181,18 @@ export async function getBankVersion(userId: string, version: number): Promise<B
     .from(cvBankVersions)
     .where(and(eq(cvBankVersions.userId, userId), eq(cvBankVersions.version, version)))
     .limit(1);
-  return row ?? null;
+  return row ? { ...row, label: labelOf(row) } : null;
+}
+
+/** Etiqueta de una versión del banco, sin traerse su contenido. */
+async function getBankLabel(userId: string, version: number | null): Promise<string | null> {
+  if (version === null) return null;
+  const [row] = await getDb()
+    .select({ version: cvBankVersions.version, label: cvBankVersions.label })
+    .from(cvBankVersions)
+    .where(and(eq(cvBankVersions.userId, userId), eq(cvBankVersions.version, version)))
+    .limit(1);
+  return row ? labelOf(row) : null;
 }
 
 // ── Ofertas ─────────────────────────────────────────────────────────────────
@@ -278,10 +306,11 @@ export async function queuePosition(posting: Pick<CvPosting, 'status' | 'queuedA
 export async function getPostingDetail(userId: string, id: string) {
   const posting = await getPosting(userId, id);
   if (!posting) return null;
-  const [files, position, bank] = await Promise.all([
+  const [files, position, bank, bankLabel] = await Promise.all([
     listPostingFiles(id),
     queuePosition(posting),
     getCurrentBankRow(userId),
+    getBankLabel(userId, posting.bankVersion),
   ]);
   return {
     id: posting.id,
@@ -308,7 +337,9 @@ export async function getPostingDetail(userId: string, id: string) {
     letterRequested: posting.letterRequested,
     letterText: posting.letterText,
     bankVersion: posting.bankVersion,
+    bankLabel,
     currentBankVersion: bank?.version ?? null,
+    currentBankLabel: bank?.label ?? null,
     createdAt: posting.createdAt,
     updatedAt: posting.updatedAt,
     files,

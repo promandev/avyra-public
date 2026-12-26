@@ -1725,6 +1725,8 @@
       "overwrite": "Save over v{version}",
       "discard": "Discard my changes",
       "save": "Save version",
+      "major": "Major version",
+      "majorHint": "For big changes, such as a new job. If unchecked, the number goes up on its own depending on what changed.",
       "upload": "Upload file",
       "download": "Download",
       "revert": "Undo changes",

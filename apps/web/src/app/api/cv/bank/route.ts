@@ -15,11 +15,12 @@ export async function GET(req: Request) {
   const gate = await guard(req, { mutating: false });
   if ('error' in gate) return gate.error;
   const row = await getCurrentBankRow(gate.userId);
-  if (!row) return NextResponse.json({ version: 0, raw: null, hash: null, warnings: [] }, { headers: noStore });
+  if (!row) return NextResponse.json({ version: 0, label: null, raw: null, hash: null, warnings: [] }, { headers: noStore });
   const parsed = parseBank(row.raw);
   return NextResponse.json(
     {
       version: row.version,
+      label: row.label,
       raw: row.raw,
       hash: row.hash,
       source: row.source,
@@ -33,6 +34,7 @@ export async function GET(req: Request) {
 const putSchema = z.object({
   baseVersion: z.number().int().min(0),
   raw: z.string().min(2).max(MAX_BANK_CHARS),
+  major: z.boolean().optional(),
 });
 
 /**
@@ -44,10 +46,10 @@ export async function PUT(req: Request) {
   if ('error' in gate) return gate.error;
   const parsed = putSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return invalid();
-  const result = await saveBank(gate.userId, parsed.data.raw, parsed.data.baseVersion, 'app');
+  const result = await saveBank(gate.userId, parsed.data.raw, parsed.data.baseVersion, 'app', { major: parsed.data.major });
   if (result.status === 'invalid') return NextResponse.json({ error: 'invalid_bank', errors: result.errors }, { status: 422 });
   if (result.status === 'conflict') {
-    return NextResponse.json({ error: 'conflict', version: result.version, hash: result.hash }, { status: 409 });
+    return NextResponse.json({ error: 'conflict', version: result.version, label: result.label, hash: result.hash }, { status: 409 });
   }
   return NextResponse.json(result);
 }

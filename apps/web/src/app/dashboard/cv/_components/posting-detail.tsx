@@ -466,9 +466,9 @@ function PostingFields({
             <>
               <dt className="text-muted-foreground">{t('bankVersion')}</dt>
               <dd className="tnum">
-                v{detail.bankVersion}
+                v{detail.bankLabel ?? detail.bankVersion}
                 {detail.currentBankVersion !== null && detail.currentBankVersion !== detail.bankVersion && (
-                  <span className="ml-2 text-muted-foreground">{t('bankNewer', { version: detail.currentBankVersion })}</span>
+                  <span className="ml-2 text-muted-foreground">{t('bankNewer', { version: detail.currentBankLabel ?? detail.currentBankVersion })}</span>
                 )}
               </dd>
             </>

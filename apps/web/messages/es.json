@@ -1725,6 +1725,8 @@
       "overwrite": "Guardar encima de la v{version}",
       "discard": "Descartar mis cambios",
       "save": "Guardar versión",
+      "major": "Versión mayor",
+      "majorHint": "Para cambios de fondo, como cambiar de empresa. Si no la marcas, el número sube solo según lo que cambie.",
       "upload": "Subir fichero",
       "download": "Descargar",
       "revert": "Deshacer cambios",

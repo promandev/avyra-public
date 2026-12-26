@@ -18,6 +18,7 @@ import {
 
 interface BankVersion {
   version: number;
+  label: string;
   hash: string;
   source: 'app' | 'pc' | 'import';
   createdAt: string;
@@ -32,6 +33,12 @@ interface CvToken {
   createdAt: string;
 }
 
+/** La versión que ha llegado mientras se editaba, según el 409 de la API. */
+function conflictOf(err: ApiError) {
+  const version = Number(err.body.version);
+  return { version, label: typeof err.body.label === 'string' ? err.body.label : String(version) };
+}
+
 type Notice = { kind: 'ok' | 'error'; text: string } | null;
 
 export function BankTab() {
@@ -40,7 +47,8 @@ export function BankTab() {
   const [versions, setVersions] = useState<BankVersion[]>([]);
   const [draft, setDraft] = useState('');
   const [errors, setErrors] = useState<string[]>([]);
-  const [conflict, setConflict] = useState<number | null>(null);
+  const [conflict, setConflict] = useState<{ version: number; label: string } | null>(null);
+  const [major, setMajor] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState(false);
@@ -73,32 +81,34 @@ export function BankTab() {
     setErrors([]);
     setNotice(null);
     try {
-      const result = await sendJson<{ status: 'saved' | 'unchanged'; version: number }>('/api/cv/bank', 'PUT', {
+      const result = await sendJson<{ status: 'saved' | 'unchanged'; label: string }>('/api/cv/bank', 'PUT', {
         baseVersion,
         raw: draft,
+        major,
       });
       setConflict(null);
-      setNotice({ kind: 'ok', text: result.status === 'saved' ? t('saved', { version: result.version }) : t('unchanged') });
+      setMajor(false);
+      setNotice({ kind: 'ok', text: result.status === 'saved' ? t('saved', { version: result.label }) : t('unchanged') });
       await load(true);
     } catch (err) {
       if (err instanceof ApiError && err.code === 'invalid_bank') setErrors((err.body.errors as string[]) ?? []);
-      else if (err instanceof ApiError && err.code === 'conflict') setConflict(Number(err.body.version));
+      else if (err instanceof ApiError && err.code === 'conflict') setConflict(conflictOf(err));
       else setNotice({ kind: 'error', text: t('saveError') });
     } finally {
       setSaving(false);
     }
   };
 
-  const restore = async (version: number) => {
-    if (!bank || !window.confirm(t('restoreConfirm', { version }))) return;
+  const restore = async ({ version, label }: BankVersion) => {
+    if (!bank || !window.confirm(t('restoreConfirm', { version: label }))) return;
     try {
-      const result = await sendJson<{ status: string; version: number }>(`/api/cv/bank/versions/${version}`, 'POST', {
+      const result = await sendJson<{ status: string; label: string }>(`/api/cv/bank/versions/${version}`, 'POST', {
         baseVersion: bank.version,
       });
-      setNotice({ kind: 'ok', text: result.status === 'saved' ? t('restored', { version, newVersion: result.version }) : t('unchanged') });
+      setNotice({ kind: 'ok', text: result.status === 'saved' ? t('restored', { version: label, newVersion: result.label }) : t('unchanged') });
       await load(true);
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'conflict') setConflict(Number(err.body.version));
+      if (err instanceof ApiError && err.code === 'conflict') setConflict(conflictOf(err));
       else setNotice({ kind: 'error', text: t('saveError') });
     }
   };
@@ -126,7 +136,7 @@ export function BankTab() {
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-semibold">{t('editorTitle')}</h2>
           <p className="text-sm text-muted-foreground">
-            {bank.version ? t('currentVersion', { version: bank.version, source: t(`source.${bank.source ?? 'app'}`) }) : t('none')}
+            {bank.version ? t('currentVersion', { version: bank.label ?? bank.version, source: t(`source.${bank.source ?? 'app'}`) }) : t('none')}
           </p>
         </div>
 
@@ -160,15 +170,15 @@ export function BankTab() {
 
         {conflict !== null && (
           <div role="alert" className="space-y-2 rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm">
-            <p>{t('conflict', { version: conflict })}</p>
+            <p>{t('conflict', { version: conflict.label })}</p>
             <div className="flex flex-wrap gap-2">
-              <a href={`/api/cv/bank/versions/${conflict}?view=1`} target="_blank" rel="noreferrer" className={secondaryButton}>
+              <a href={`/api/cv/bank/versions/${conflict.version}?view=1`} target="_blank" rel="noreferrer" className={secondaryButton}>
                 <Eye className="size-4" />
                 {t('viewLatest')}
               </a>
-              <button type="button" onClick={() => save(conflict)} className={secondaryButton}>
+              <button type="button" onClick={() => save(conflict.version)} className={secondaryButton}>
                 <Save className="size-4" />
-                {t('overwrite', { version: conflict })}
+                {t('overwrite', { version: conflict.label })}
               </button>
               <button
                 type="button"
@@ -193,6 +203,22 @@ export function BankTab() {
           >
             {notice.text}
           </p>
+        )}
+
+        {bank.version > 0 && (
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={major}
+              disabled={!dirty || saving}
+              onChange={(e) => setMajor(e.target.checked)}
+              className="mt-0.5 size-4 shrink-0 accent-primary"
+            />
+            <span>
+              {t('major')}
+              <span className="block text-muted-foreground">{t('majorHint')}</span>
+            </span>
+          </label>
         )}
 
         <div className="flex flex-wrap gap-2">
@@ -227,7 +253,7 @@ export function BankTab() {
   );
 }
 
-function Versions({ versions, current, onRestore }: { versions: BankVersion[]; current: number; onRestore: (v: number) => void }) {
+function Versions({ versions, current, onRestore }: { versions: BankVersion[]; current: number; onRestore: (v: BankVersion) => void }) {
   const t = useTranslations('cv.bank');
   const format = useFormatter();
   return (
@@ -236,20 +262,20 @@ function Versions({ versions, current, onRestore }: { versions: BankVersion[]; c
       <ul className="divide-y divide-border/60">
         {versions.map((v) => (
           <li key={v.version} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm">
-            <span className="w-10 font-medium tnum">v{v.version}</span>
-            <span className="min-w-0 flex-1 text-muted-foreground">
+            <span className="min-w-14 font-medium tnum">v{v.label}</span>
+            <span className="min-w-44 flex-1 text-muted-foreground">
               {format.dateTime(new Date(v.createdAt), { dateStyle: 'medium', timeStyle: 'short' })} · {t(`source.${v.source}`)} ·{' '}
               <span className="tnum">{formatBytes(v.size)}</span>
             </span>
             <span className="flex gap-1">
-              <a href={`/api/cv/bank/versions/${v.version}?view=1`} target="_blank" rel="noreferrer" className={ghostButton} aria-label={t('view', { version: v.version })}>
+              <a href={`/api/cv/bank/versions/${v.version}?view=1`} target="_blank" rel="noreferrer" className={ghostButton} aria-label={t('view', { version: v.label })}>
                 <Eye className="size-4" />
               </a>
-              <a href={`/api/cv/bank/versions/${v.version}`} className={ghostButton} aria-label={t('downloadVersion', { version: v.version })}>
+              <a href={`/api/cv/bank/versions/${v.version}`} className={ghostButton} aria-label={t('downloadVersion', { version: v.label })}>
                 <Download className="size-4" />
               </a>
               {v.version !== current && (
-                <button type="button" onClick={() => onRestore(v.version)} className={ghostButton}>
+                <button type="button" onClick={() => onRestore(v)} className={ghostButton}>
                   <RotateCcw className="size-4" />
                   {t('restore')}
                 </button>

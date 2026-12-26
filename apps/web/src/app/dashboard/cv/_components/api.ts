@@ -91,7 +91,9 @@ export interface PostingDetail {
   letterRequested: boolean;
   letterText: string | null;
   bankVersion: number | null;
+  bankLabel: string | null;
   currentBankVersion: number | null;
+  currentBankLabel: string | null;
   createdAt: string;
   updatedAt: string;
   files: PostingFile[];
@@ -109,6 +111,7 @@ export interface Question {
 
 export interface BankState {
   version: number;
+  label: string | null;
   raw: string | null;
   hash: string | null;
   source?: 'app' | 'pc' | 'import';
