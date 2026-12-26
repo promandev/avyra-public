@@ -1743,8 +1743,8 @@
     },
     "tokens": {
       "title": "Synchronisation avec l'ordinateur",
-      "body": "Les scripts job-hunt utilisent un jeton pour vérifier s'il existe une banque plus récente dans Avyra avant de générer, puis pour envoyer la vôtre.",
-      "createdOnce": "Copiez ceci dans le fichier .avyra.env de job-hunt. Le jeton ne sera plus affiché.",
+      "body": "Les scripts de votre ordinateur utilisent un jeton pour vérifier s'il existe une banque plus récente dans Avyra avant de générer, puis pour envoyer la vôtre.",
+      "createdOnce": "Copiez ceci dans le fichier .avyra.env de votre ordinateur. Le jeton ne sera plus affiché.",
       "copy": "Copier",
       "copied": "Copié",
       "name": "Nom du jeton",

@@ -63,7 +63,7 @@
           "years": "2022 - 2024",
           "bullets": [
             { "id": "lumen-1", "text": "Defined the frontend architecture with Next.js for 4 markets.", "text_es": "Definí la arquitectura frontend con Next.js para 4 mercados.", "tags": ["nextjs", "architecture", "leadership"] },
-            { "id": "lumen-2", "text": "Main technical contact for business stakeholders; ran weekly reviews.", "text_es": "Principal interlocutor técnico con negocio; dirigí revisiones semanales.", "tags": ["leadership", "client-facing"] }
+            { "id": "lumen-2", "text": "Ran weekly demos with the product team and wrote the release notes.", "text_es": "Dirigí demos semanales con el equipo de producto y redacté las notas de cada versión.", "tags": ["leadership", "client-facing"] }
           ]
         }
       ],

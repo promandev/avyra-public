@@ -1743,8 +1743,8 @@
     },
     "tokens": {
       "title": "Sincronización con el ordenador",
-      "body": "Los scripts de job-hunt usan un token para comprobar si hay un banco más nuevo en Avyra antes de generar y para subir el tuyo después.",
-      "createdOnce": "Copia esto en el fichero .avyra.env de job-hunt. El token no se vuelve a mostrar.",
+      "body": "Los scripts de tu ordenador usan un token para comprobar si hay un banco más nuevo en Avyra antes de generar y para subir el tuyo después.",
+      "createdOnce": "Copia esto en el fichero .avyra.env de tu ordenador. El token no se vuelve a mostrar.",
       "copy": "Copiar",
       "copied": "Copiado",
       "name": "Nombre del token",
