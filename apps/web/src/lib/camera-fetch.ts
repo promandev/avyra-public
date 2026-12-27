@@ -51,10 +51,12 @@ export type CameraFetchResult<T> =
 /**
  * Igual que cameraFetchJson, pero conserva el motivo del fallo (timeout,
  * conexión rechazada, HTTP 5xx, JSON inválido…) para poder registrarlo.
+ * Con `body` hace un POST con ese JSON.
  */
 export async function cameraFetchJsonResult<T>(
   url: string,
   timeoutMs = DEFAULT_TIMEOUT_MS,
+  body?: unknown,
 ): Promise<CameraFetchResult<T>> {
   if (!checkCameraUrl(url, { schemes: HTTP_CAMERA_SCHEMES }).ok) {
     return { ok: false, error: CAMERA_URL_BLOCKED };
@@ -66,7 +68,14 @@ export async function cameraFetchJsonResult<T>(
       settled = true;
       resolve(r);
     };
-    const req = http.get(url, { timeout: timeoutMs }, (res) => {
+    // Los CGI de yi-hack leen el cuerpo con `read`: necesita el salto de línea.
+    const payload = body === undefined ? null : Buffer.from(`${JSON.stringify(body)}\n`);
+    const options: http.RequestOptions = { timeout: timeoutMs };
+    if (payload) {
+      options.method = 'POST';
+      options.headers = { 'Content-Type': 'application/json', 'Content-Length': payload.length };
+    }
+    const req = http.request(url, options, (res) => {
       if (!res.statusCode || res.statusCode >= 400) {
         res.resume();
         done({ ok: false, error: `HTTP ${res.statusCode ?? '?'}` });
@@ -81,6 +90,7 @@ export async function cameraFetchJsonResult<T>(
     });
     req.on('timeout', () => { req.destroy(); done({ ok: false, error: 'timeout' }); });
     req.on('error', (e: NodeJS.ErrnoException) => done({ ok: false, error: e.code ?? e.message }));
+    req.end(payload ?? undefined);
   });
 }
 

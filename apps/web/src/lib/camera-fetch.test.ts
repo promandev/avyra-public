@@ -25,6 +25,7 @@ test('una URL no permitida no llega a conectar', async () => {
   const calls = stubFetch(() => new Response('nunca'));
   for (const url of ['http://go2rtc:1984/api/streams', 'http://127.0.0.1:3000/', 'http://172.16.0.0/']) {
     assert.deepEqual(await cameraFetchJsonResult(url, 50), { ok: false, error: CAMERA_URL_BLOCKED });
+    assert.deepEqual(await cameraFetchJsonResult(url, 50, { a: 1 }), { ok: false, error: CAMERA_URL_BLOCKED });
     assert.equal((await cameraProxyStream(url, { timeoutMs: 50 })).status, 403);
     assert.equal((await cameraFetch(url)).status, 403);
   }

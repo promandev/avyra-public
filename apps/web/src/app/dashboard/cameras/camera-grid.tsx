@@ -2,12 +2,13 @@
 
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Trash2, Expand, Pencil, Lock, Loader2, Eye, EyeOff, ShieldAlert } from 'lucide-react';
+import { Trash2, Expand, Pencil, Lock, Loader2, Eye, EyeOff, ShieldAlert, SlidersHorizontal } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { CameraFeed } from './camera-feed';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { CameraModal } from './camera-modal';
 import { EditCameraDialog, type EditableCameraData } from './edit-camera-dialog';
+import { DetectionDialog } from './detection-dialog';
 import { deleteCamera, verifyTabletAccess } from './actions';
 import { DevicePushToggle } from '../_components/device-push-toggle';
 
@@ -136,6 +137,7 @@ export function CameraGrid({ cameras, tabletCameras = [], isAdmin, canManage = f
 }) {
   const [expanded, setExpanded] = useState<Camera | null>(null);
   const [editing, setEditing] = useState<EditableCameraData | null>(null);
+  const [tuning, setTuning] = useState<Camera | null>(null);
   const [showTablets, setShowTablets] = useState(false);
   const [initialTimestamp, setInitialTimestamp] = useState<string | null>(null);
   const t = useTranslations('cameras');
@@ -177,6 +179,7 @@ export function CameraGrid({ cameras, tabletCameras = [], isAdmin, canManage = f
 
   const close = useCallback(() => { setExpanded(null); setInitialTimestamp(null); }, []);
   const closeEdit = useCallback(() => setEditing(null), []);
+  const closeTuning = useCallback(() => setTuning(null), []);
 
   const handleCameraAction = (cam: Camera, action: TabletAction) => {
     if (cam.isTablet && !isAdmin) {
@@ -266,6 +269,17 @@ export function CameraGrid({ cameras, tabletCameras = [], isAdmin, canManage = f
                 {!cam.isTablet && <DevicePushToggle deviceId={cam.id} initial={cam.pushOn ?? true} />}
                 {canManage && (
                   <>
+                    {!cam.isTablet && (
+                      <button
+                        type="button"
+                        onClick={() => setTuning(cam)}
+                        className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground transition"
+                        title={t('detectionTitle')}
+                        aria-label={t('detectionTitle')}
+                      >
+                        <SlidersHorizontal className="size-4" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleCameraAction(cam, 'edit')}
@@ -306,6 +320,10 @@ export function CameraGrid({ cameras, tabletCameras = [], isAdmin, canManage = f
 
       {editing && canManage && (
         <EditCameraDialog camera={editing} onClose={closeEdit} />
+      )}
+
+      {tuning && canManage && (
+        <DetectionDialog cameraId={tuning.id} cameraName={tuning.name} onClose={closeTuning} />
       )}
 
       {tabletGate && (
