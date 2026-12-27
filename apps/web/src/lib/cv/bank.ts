@@ -115,6 +115,15 @@ export const bankSchema = z
   })
   .passthrough();
 
+/** Lo que se lee de `compensation`; el resto (el historial) se ignora a propósito. */
+const compensationSchema = z.object({
+  moneda: z.string().regex(/^[A-Z]{3}$/).catch('EUR'),
+  expectativa: z.object({
+    objetivo: z.number().positive().nullish().catch(null),
+    minimoParaCambiar: z.number().positive().nullish().catch(null),
+  }),
+});
+
 export type CvBank = z.infer<typeof bankSchema>;
 export type CvJob = CvBank['experience'][number];
 export type CvProject = CvJob['projects'][number];
@@ -229,17 +238,32 @@ export function parseBank(raw: string): BankParseResult {
 }
 
 /**
- * Lo que ve el modelo: sin candidatos (autoría sin confirmar, nunca van al CV)
- * y sin datos de contacto (no hacen falta para elegir y no salen de la Pi).
+ * Lo que ve el modelo: sin candidatos (autoría sin confirmar, nunca van al CV),
+ * sin datos de contacto (no hacen falta para elegir y no salen de la Pi) y sin
+ * datos salariales (la expectativa va aparte: `salaryExpectation`).
  */
 export function modelView(bank: CvBank): Record<string, unknown> {
   const copy = structuredClone(bank) as Record<string, unknown> & CvBank;
   delete (copy as Record<string, unknown>)._readme;
+  delete (copy as Record<string, unknown>).compensation;
   (copy as Record<string, unknown>).meta = { name: bank.meta.name };
   for (const job of copy.experience) {
     for (const project of job.projects) delete (project as Record<string, unknown>).candidates;
   }
   return copy;
+}
+
+/**
+ * La única cifra salarial que puede salir hacia el modelo, y solo en las
+ * respuestas: el objetivo o, si no hay, el mínimo. Ni el historial ni las notas
+ * libres (que podrían citarlo) se leen aquí. `null` si el banco no trae cifra.
+ */
+export function salaryExpectation(bank: CvBank): string | null {
+  const parsed = compensationSchema.safeParse((bank as Record<string, unknown>).compensation);
+  if (!parsed.success) return null;
+  const { moneda, expectativa } = parsed.data;
+  const amount = expectativa.objetivo ?? expectativa.minimoParaCambiar;
+  return amount ? `${amount} ${moneda} gross per year` : null;
 }
 
 export function editorialNotes(bank: CvBank): string[] {

@@ -151,6 +151,40 @@ test('a question carries the whole bank and everything about its posting', () =>
   assert.match(prompt, /<posting_details [^>]+>[^<]+<\/posting_details>/);
 });
 
+const withSalary = (expectativa: unknown): CvBank =>
+  ({
+    ...bank,
+    compensation: {
+      _uso: 'PRIVATE-USE',
+      moneda: 'EUR',
+      expectativa,
+      historial: [{ id: 'northwind', tramos: [{ brutoAnual: 11111, variableAnual: 2222 }], notas: 'HISTORY-NOTE', beneficios: ['BENEFIT'] }],
+    },
+  }) as CvBank;
+const SALARY_LEAKS = ['compensation', 'historial', '11111', '2222', 'HISTORY-NOTE', 'BENEFIT', 'PRIVATE-USE', 'EXPECT-NOTE'];
+
+test('CV and letter prompts carry no salary data at all', () => {
+  const salaried = withSalary({ minimoParaCambiar: 33333, objetivo: 44444, notas: 'EXPECT-NOTE' });
+  const prompts = [
+    buildSelectionPrompt({ bank: salaried, postingText: posting, langChoice: 'auto' }),
+    buildLetterPrompt({ bank: salaried, selection: JSON.parse(read('selection-en.json')), postingText: posting, gaps: [] }),
+  ];
+  for (const prompt of prompts) {
+    for (const leak of [...SALARY_LEAKS, '33333', '44444', 'salary_expectation']) assert.ok(!prompt.includes(leak), leak);
+  }
+});
+
+test('a question carries only the expected salary, never the history', () => {
+  const ask = (expectativa: unknown) => buildQuestionPrompt({ bank: withSalary(expectativa), question: 'Salary?', posting: questionPosting, history: [] });
+  const minimum = ask({ minimoParaCambiar: 33333, objetivo: null, notas: 'EXPECT-NOTE' });
+  assert.ok(minimum.includes('<salary_expectation>\n33333 EUR gross per year\n</salary_expectation>'));
+  const target = ask({ minimoParaCambiar: 33333, objetivo: 44444 });
+  assert.ok(target.includes('44444 EUR') && !target.includes('33333'));
+  const none = [ask({ minimoParaCambiar: null, objetivo: null }), ask(undefined), ask('33333')];
+  for (const prompt of none) assert.ok(!prompt.includes('<salary_expectation>'));
+  for (const prompt of [minimum, target, ...none]) for (const leak of SALARY_LEAKS) assert.ok(!prompt.includes(leak), leak);
+});
+
 test('a question works without posting text and with a selection the bank no longer matches', () => {
   const stale = { lang: 'en', headline: 'default', summary: 'default', personalProject: ['gone-1'] };
   const prompt = buildQuestionPrompt({
