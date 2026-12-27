@@ -63,7 +63,7 @@ export async function reportKioskStatus(deviceId: string, status: KioskStatus): 
     .onConflictDoUpdate({ target: kioskDeviceControl.deviceId, set: { status, statusAt } });
 }
 
-/** Guarda ajustes decididos por la propia pantalla: no hay usuario detrás. */
+/** Guarda ajustes que no ha decidido un usuario en ese panel: la propia pantalla o el modo «Fuera de casa». */
 async function saveFromScreen(deviceId: string, settings: KioskControl, now: Date): Promise<void> {
   const values = { settings, updatedByUserId: null, updatedAt: now };
   await getDb()
@@ -121,6 +121,41 @@ export async function updateKioskControlSettings(
     .values({ deviceId, ...values })
     .onConflictDoUpdate({ target: kioskDeviceControl.deviceId, set: values });
   return { ok: true };
+}
+
+/**
+ * Apaga las pantallas del hogar por el modo «Fuera de casa» y devuelve las que ha
+ * cambiado. Una con «Me voy» puesto en ella también cuenta: si no, un toque la
+ * encendería. Las que ya estaban fuera desde Avyra se dejan como están.
+ */
+export async function holdKiosksAway(householdId: string, now = new Date()): Promise<string[]> {
+  const screens = await getDb()
+    .select({ id: kioskDevices.id })
+    .from(kioskDevices)
+    .where(and(eq(kioskDevices.householdId, householdId), isNull(kioskDevices.revokedAt)));
+  const changed: string[] = [];
+  for (const { id } of screens) {
+    const control = await readKioskControl(id, now);
+    if (control.away && !control.awayByScreen) continue;
+    await saveFromScreen(id, applyPatch(control, { away: true }, now), now);
+    changed.push(id);
+  }
+  return changed;
+}
+
+/** Devuelve las pantallas a su horario, salvo las que alguien haya cambiado desde entonces. */
+export async function releaseKiosksAway(deviceIds: string[], now = new Date()): Promise<void> {
+  if (deviceIds.length === 0) return;
+  const screens = await getDb()
+    .select({ id: kioskDevices.id })
+    .from(kioskDevices)
+    .where(and(inArray(kioskDevices.id, deviceIds), isNull(kioskDevices.revokedAt)));
+  for (const { id } of screens) {
+    const control = await readKioskControl(id, now);
+    if (control.away && !control.awayByScreen) {
+      await saveFromScreen(id, applyPatch(control, { away: false }, now), now);
+    }
+  }
 }
 
 export interface KioskControlView {

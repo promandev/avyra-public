@@ -389,6 +389,9 @@ export interface HaAutomationRef {
   /** Id de configuración (el de la URL de /api/config/automation/config). */
   id: string;
   alias: string;
+  entityId: string;
+  /** Si está activa; pausada sigue existiendo pero no se dispara. */
+  on: boolean;
   /** Configuración tal cual la devuelve HA (triggers, conditions, actions…). */
   config: Record<string, unknown>;
 }
@@ -408,13 +411,15 @@ export async function listHaAutomationsTargeting(entityId: string): Promise<HaAu
 
   const res = await fetch(`${base}/api/states`, { headers, cache: 'no-store' });
   if (!res.ok) throw new Error(`HA states failed: ${res.status}`);
-  const states = (await res.json()) as { entity_id: string; attributes?: Record<string, unknown> }[];
+  const states = (await res.json()) as { entity_id: string; state: string; attributes?: Record<string, unknown> }[];
 
   const candidates = states
     .filter((s) => s.entity_id.startsWith('automation.') && typeof s.attributes?.id === 'string')
     .map((s) => ({
       id: s.attributes!.id as string,
       alias: typeof s.attributes?.friendly_name === 'string' ? s.attributes.friendly_name : s.entity_id,
+      entityId: s.entity_id,
+      on: s.state === 'on',
     }));
 
   const checked = await Promise.all(
@@ -436,6 +441,32 @@ export async function listHaAutomationsTargeting(entityId: string): Promise<HaAu
     }),
   );
   return checked.filter((c): c is HaAutomationRef => c !== null);
+}
+
+/**
+ * Todas las automatizaciones con id de configuración. Lanza si HA no contesta o
+ * aún está arrancando: entonces faltan automatizaciones que sí existen.
+ */
+export async function listHaAutomations(): Promise<{ id: string; entityId: string; on: boolean }[]> {
+  if (!env.HA_BASE_URL || !env.HA_TOKEN) throw new Error('Home Assistant is not configured');
+  const base = env.HA_BASE_URL.replace(/\/$/, '');
+  const read = async (path: string) => {
+    const res = await fetch(`${base}/api/${path}`, {
+      headers: { Authorization: `Bearer ${env.HA_TOKEN}` },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(STATE_READ_TIMEOUT_MS),
+    });
+    if (!res.ok) throw new Error(`HA ${path} failed: ${res.status}`);
+    return res.json();
+  };
+  const { state } = (await read('config')) as { state?: string };
+  if (state !== 'RUNNING') throw new Error(`HA is not ready: ${state}`);
+  const states = (await read('states')) as { entity_id: string; state: string; attributes?: { id?: unknown } }[];
+  return states.flatMap((s) =>
+    s.entity_id.startsWith('automation.') && typeof s.attributes?.id === 'string'
+      ? [{ id: s.attributes.id, entityId: s.entity_id, on: s.state === 'on' }]
+      : [],
+  );
 }
 
 async function reloadHaAutomations(base: string): Promise<void> {

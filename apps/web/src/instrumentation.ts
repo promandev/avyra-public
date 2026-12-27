@@ -647,6 +647,19 @@ export async function register() {
         -- Etiquetas de las versiones del banco (0030). No es crítica: sólo la usa esa sección.
         ALTER TABLE "cv_bank_versions" ADD COLUMN IF NOT EXISTS "label" text;
         UPDATE "cv_bank_versions" SET "label" = '1.' || ("version" - 1) || '.0' WHERE "label" IS NULL;
+
+        -- Modo «Fuera de casa» (0031). No es crítica: sin ella la portada no enseña la tarjeta.
+        CREATE TABLE IF NOT EXISTS "away_mode" (
+          "household_id" text PRIMARY KEY NOT NULL REFERENCES "households"("id") ON DELETE CASCADE,
+          "status" text DEFAULT 'off' NOT NULL,
+          "settings" jsonb,
+          "snapshot" jsonb,
+          "progress" jsonb,
+          "activated_at" timestamp with time zone,
+          "updated_by_user_id" text REFERENCES "users"("id") ON DELETE SET NULL,
+          "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+          CONSTRAINT "away_mode_status_chk" CHECK ("status" IN ('off', 'on', 'restoring'))
+        );
       `);
       console.log('[db] Schema fallback applied');
 
@@ -663,6 +676,37 @@ export async function register() {
   startPrinterAlertTracker();
   startFamilyReminderTracker();
   startCvQueue();
+  startAwayMode();
+}
+
+/**
+ * Modo «Fuera de casa»: cada minuto corrige lo que no esté como se pidió. Con el
+ * modo apagado no pregunta nada a Home Assistant ni a las cámaras.
+ */
+function startAwayMode() {
+  const EVERY_MS = 60 * 1000;
+  let running = false;
+
+  const timer = setInterval(() => {
+    if (running) return;
+    running = true;
+    void (async () => {
+      try {
+        // La guarda va pegada al import para que la compilación Edge lo descarte.
+        if (process.env.NEXT_RUNTIME === 'nodejs') {
+          const { runAwayModeTick } = await import('@/lib/away-mode');
+          await runAwayModeTick();
+        }
+      } catch (err) {
+        console.error('[away] Tick failed:', err instanceof Error ? err.message : err);
+      } finally {
+        running = false;
+      }
+    })();
+  }, EVERY_MS);
+
+  timer.unref?.();
+  console.log('[away] Away mode upkeep started');
 }
 
 /**

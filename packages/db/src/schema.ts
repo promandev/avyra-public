@@ -1295,6 +1295,31 @@ export const cvApiTokens = pgTable(
   ],
 );
 
+// ---------- Fuera de casa -------------------------------------------------
+
+/**
+ * Modo «Fuera de casa», una fila por hogar (sin fila = apagado). `restoring` es
+ * la vuelta: sigue ahí hasta que todo lo que se tocó está como antes.
+ * La forma de los jsonb está en `lib/away-mode-logic.ts` y `away-mode-engine.ts`.
+ */
+export const awayMode = pgTable(
+  'away_mode',
+  {
+    householdId: text('household_id')
+      .primaryKey()
+      .references(() => households.id, { onDelete: 'cascade' }),
+    status: text('status', { enum: ['off', 'on', 'restoring'] }).notNull().default('off'),
+    settings: jsonb('settings'),
+    /** Cómo estaba todo antes de activarlo. */
+    snapshot: jsonb('snapshot'),
+    progress: jsonb('progress'),
+    activatedAt: timestamp('activated_at', { withTimezone: true }),
+    updatedByUserId: text('updated_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check('away_mode_status_chk', sql`${t.status} IN ('off', 'on', 'restoring')`)],
+);
+
 // ---------- Type helpers -------------------------------------------------
 
 export type User = typeof users.$inferSelect;

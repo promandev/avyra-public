@@ -1,7 +1,9 @@
 import { eq } from 'drizzle-orm';
-import { getNow, getTranslations } from 'next-intl/server';
+import Link from 'next/link';
+import { getFormatter, getNow, getTranslations } from 'next-intl/server';
 
 import { auth } from '@/lib/auth';
+import { getAwayView } from '@/lib/away-mode';
 import { getActiveHouseholdId, getActiveHouseholdRole } from '@/lib/household';
 import { getClimateEntityStates } from '@/lib/ha';
 import { getDevicePushPrefs } from '@/lib/device-push';
@@ -17,6 +19,7 @@ export async function generateMetadata() {
 
 export default async function HeatingPage() {
   const t = await getTranslations('heating');
+  const format = await getFormatter();
   const session = await auth();
   if (!session?.user?.id) return null;
 
@@ -68,6 +71,7 @@ export default async function HeatingPage() {
 
   const role = await getActiveHouseholdRole(session.user.id);
   const canManage = role === 'owner' || role === 'admin';
+  const away = householdId ? await getAwayView(householdId).catch(() => null) : null;
 
   return (
     <div className="container py-10">
@@ -76,6 +80,17 @@ export default async function HeatingPage() {
         subtitle={list.length === 0 ? t('addFirst') : t('deviceCount', { count: list.length })}
         action={canManage ? <AddThermostatButton /> : undefined}
       />
+
+      {away?.status === 'on' && (
+        <p role="status" className="surface mb-6 rounded-2xl px-5 py-4 text-sm">
+          {away.settings.heatingOff
+            ? t('awayOff')
+            : t('awayHold', { degrees: format.number(away.settings.heatingTemperature) })}{' '}
+          <Link href="/dashboard" className="font-medium text-primary underline-offset-4 hover:underline">
+            {t('awayLink')}
+          </Link>
+        </p>
+      )}
 
       <ThermostatGrid
         thermostats={list}

@@ -21,10 +21,13 @@ import { VacuumTile } from './vacuum-tile';
 export async function HomeView({
   name,
   overview,
+  away,
   children,
 }: {
   name: string;
   overview: HouseOverview;
+  /** La tarjeta de «Fuera de casa». */
+  away?: ReactNode;
   /** Lo que va debajo de los aparatos (el tiempo). */
   children?: ReactNode;
 }) {
@@ -46,6 +49,8 @@ export async function HomeView({
   return (
     <div className="container space-y-10 py-8 md:space-y-12 md:px-8 md:py-12 xl:px-10">
       <HomeHero name={name} overview={overview} />
+
+      {away}
 
       {hasClimate && (
         <Section

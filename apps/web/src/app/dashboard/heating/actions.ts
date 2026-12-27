@@ -10,6 +10,7 @@ import { auth } from '@/lib/auth';
 import { getActiveHouseholdId, requireRole } from '@/lib/household';
 import { callHaService, getRawEntityState, HaServiceError } from '@/lib/ha';
 import { suppressDeviceAlerts } from '@/lib/device-alerts';
+import { setClimatePower } from '@/lib/thermostat-control';
 import { syncScheduleAutomations } from '@/lib/thermostat-schedules';
 import { getDb, devices, thermostats } from '@pradomotica/db';
 import { isSectionDenied, sectionForbiddenMessage } from '@/lib/section-access';
@@ -230,31 +231,7 @@ export async function setThermostatPower(
   const domain = device.haEntityId.split('.')[0] || 'climate';
   try {
     if (domain === 'climate') {
-      if (on) {
-        const raw = await getRawEntityState(device.haEntityId);
-        const modesRaw = raw?.attributes?.hvac_modes;
-        const hvacModes = Array.isArray(modesRaw)
-          ? modesRaw.filter((m): m is string => typeof m === 'string')
-          : [];
-        // 'heat' antes que nada: en los termostatos Tuya 'auto' es el programa
-        // semanal interno del aparato, que sube y baja la consigna a sus horas
-        // sin pasar por la app. Encender nunca debe activarlo.
-        const onMode = hvacModes.includes('heat')
-          ? 'heat'
-          : (hvacModes.find((m) => m !== 'off' && m !== 'auto') ?? 'heat');
-
-        try {
-          await callHaService('climate', 'set_hvac_mode', device.haEntityId, { hvac_mode: onMode });
-        } catch {
-          await callHaService('climate', 'turn_on', device.haEntityId);
-        }
-      } else {
-        try {
-          await callHaService('climate', 'set_hvac_mode', device.haEntityId, { hvac_mode: 'off' });
-        } catch {
-          await callHaService('climate', 'turn_off', device.haEntityId);
-        }
-      }
+      await setClimatePower(device.haEntityId, on);
     } else {
       await callHaService(domain, on ? 'turn_on' : 'turn_off', device.haEntityId);
     }
