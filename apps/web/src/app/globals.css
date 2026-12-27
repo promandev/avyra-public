@@ -146,6 +146,31 @@
     caret-color: hsl(var(--primary));
   }
 
+  /* Safari de iOS da a los campos de fecha y hora un ancho propio y se salen de
+     su columna. Sin su apariencia nativa obedecen al ancho que se les pone; la
+     altura mínima evita que uno vacío se quede en nada. La ruleta del sistema
+     sigue abriéndose igual. */
+  input:where([type='date'], [type='time'], [type='month'], [type='week'], [type='datetime-local']) {
+    -webkit-appearance: none;
+    appearance: none;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  input::-webkit-date-and-time-value {
+    min-height: 1.5em;
+    text-align: left;
+  }
+
+  /* Los controles nativos siguen el tema de la app, no el del sistema. */
+  :root {
+    color-scheme: light;
+  }
+
+  .dark {
+    color-scheme: dark;
+  }
+
   /* Las cifras (temperaturas, contadores) se leen mejor tabulares. */
   .tnum {
     font-variant-numeric: tabular-nums;

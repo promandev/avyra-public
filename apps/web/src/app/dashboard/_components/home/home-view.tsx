@@ -26,7 +26,7 @@ export async function HomeView({
 }: {
   name: string;
   overview: HouseOverview;
-  /** La tarjeta de «Fuera de casa». */
+  /** El aviso de «Fuera de casa», cuando está puesto. */
   away?: ReactNode;
   /** Lo que va debajo de los aparatos (el tiempo). */
   children?: ReactNode;

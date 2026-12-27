@@ -11,7 +11,7 @@ import { HOUSEHOLD_SECTIONS } from '@/lib/household-sections';
 import { getSectionAccess } from '@/lib/section-access';
 import { getWeatherForLocation } from '@/lib/weather';
 import { getDb, households } from '@pradomotica/db';
-import { AwayCard } from './_components/home/away-card';
+import { AwayNotice } from './_components/home/away-notice';
 import { HomeView } from './_components/home/home-view';
 import { Section } from './_components/home/section';
 import { WeatherWidget } from './_components/weather-widget';
@@ -58,7 +58,7 @@ export default async function DashboardPage() {
   const [fullOverview, sectionAccess, away] = await Promise.all([
     getHouseOverview(activeId),
     getSectionAccess(),
-    // Sin su tabla (migración pendiente) la portada se pinta igual, sin la tarjeta.
+    // Sin su tabla (migración pendiente) la portada se pinta igual, sin el aviso.
     activeId
       ? getAwayView(activeId).catch((err) => {
           console.error('[away] View failed:', err instanceof Error ? err.message : err);
@@ -76,7 +76,7 @@ export default async function DashboardPage() {
     <HomeView
       name={session?.user.name ?? session?.user.email ?? ''}
       overview={overview}
-      away={awayView && <AwayCard view={awayView} canManage={canManage} />}
+      away={awayView && awayView.status !== 'off' && <AwayNotice view={awayView} canManage={canManage} />}
     >
       <Suspense fallback={null}>
         <WeatherDetailSection address={address} />

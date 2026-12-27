@@ -163,8 +163,8 @@
       "restoring": "Devolviendo la casa a como estaba…",
       "turnOn": "Activar",
       "turnOff": "He vuelto",
-      "settings": "Ajustes de fuera de casa",
-      "settingsTitle": "Ajustes de fuera de casa",
+      "manage": "Gestionar",
+      "saveOnly": "Guardar sin activar",
       "summaryHeating": "Calefacción a {degrees} °C",
       "summaryHeatingOff": "Calefacción apagada",
       "summaryLights": "Luces sobre las {start}–{end}",
@@ -428,6 +428,9 @@
     }
   },
   "nav": {
+    "away": "Fuera de casa",
+    "awayOn": "Activado",
+    "awayRestoring": "Volviendo",
     "family": "Familia",
     "domotics": "Domótica",
     "cameras": "Cámaras",

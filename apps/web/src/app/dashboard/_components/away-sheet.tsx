@@ -2,7 +2,7 @@
 
 import { useState, useTransition, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { Lightbulb, Loader2, Minus, Plus, Thermometer, X } from 'lucide-react';
+import { AlertTriangle, Lightbulb, Loader2, Minus, Plus, Thermometer, X } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 
 import { BottomSheet } from '@/components/bottom-sheet';
@@ -13,10 +13,10 @@ import {
   type AwaySettings,
   type AwayView,
 } from '@/lib/away-mode-logic';
-import { startAwayMode, updateAwaySettings } from '../../away-actions';
+import { endAwayMode, startAwayMode, updateAwaySettings, type AwayActionResult } from '../away-actions';
 
 /** Minutos desde medianoche → 'HH:MM'. */
-export const clock = (minutes: number) =>
+const clock = (minutes: number) =>
   `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 
 const toMinutes = (value: string): number | null => {
@@ -24,23 +24,54 @@ const toMinutes = (value: string): number | null => {
   return match ? Number(match[1]) * 60 + Number(match[2]) : null;
 };
 
-/** Los mismos ajustes para activarlo (con lo que va a pasar a la vista) y para cambiarlos. */
-export function AwaySheet({
-  mode,
-  view,
-  onClose,
-}: {
-  mode: 'start' | 'settings';
-  view: AwayView;
-  onClose: () => void;
-}) {
+/** «Calefacción a 20 °C · Luces sobre las 20:00–23:30». */
+export function useAwaySummary(settings: AwaySettings): string {
+  const t = useTranslations('dashboard.away');
+  const locale = useLocale();
+  const degrees = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(settings.heatingTemperature);
+  const parts = [settings.heatingOff ? t('summaryHeatingOff') : t('summaryHeating', { degrees })];
+  if (settings.lightIds.length > 0) {
+    parts.push(t('summaryLights', { start: clock(settings.lightStart), end: clock(settings.lightEnd) }));
+  }
+  return parts.join(' · ');
+}
+
+/** Lo que todavía no está como debería. */
+export function AwayProblems({ view }: { view: AwayView }) {
+  const t = useTranslations('dashboard.away');
+  const lines = [
+    ...view.camerasOffline.map((name) => t('cameraOffline', { name })),
+    ...view.pending.map(({ part, name }) =>
+      t('pending', { what: name ? `${t(`part_${part}`)} (${name})` : t(`part_${part}`) }),
+    ),
+  ];
+  if (lines.length === 0) return null;
+  return (
+    <ul className="space-y-1.5 text-sm">
+      {lines.map((line) => (
+        <li key={line} className="flex gap-2">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+          {line}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Todo «Fuera de casa» en una hoja: activarlo, terminarlo y sus ajustes. */
+export function AwaySheet({ view, onClose }: { view: AwayView; onClose: () => void }) {
   const t = useTranslations('dashboard.away');
   const tc = useTranslations('common');
   const locale = useLocale();
   const router = useRouter();
-  const [draft, setDraft] = useState<AwaySettings>(view.settings);
+  // Lo que había al abrir: la página puede refrescarse con la hoja abierta.
+  const [initial] = useState<AwaySettings>(view.settings);
+  const [draft, setDraft] = useState<AwaySettings>(initial);
   const [error, setError] = useState<string | null>(null);
   const [saving, startSaving] = useTransition();
+
+  const active = view.status === 'on';
+  const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
 
   const edit = (next: Partial<AwaySettings>) => {
     setError(null);
@@ -55,10 +86,10 @@ export function AwaySheet({
     });
   const sameTimes = draft.lightStart === draft.lightEnd;
 
-  const submit = () =>
+  const run = (action: () => Promise<AwayActionResult>) =>
     startSaving(async () => {
       setError(null);
-      const result = await (mode === 'start' ? startAwayMode(draft) : updateAwaySettings(draft));
+      const result = await action();
       if (result.error) {
         setError(result.error);
         return;
@@ -70,7 +101,12 @@ export function AwaySheet({
   return (
     <BottomSheet onClose={onClose} className="max-w-lg">
       <div className="flex items-center justify-between border-b border-border px-6 py-4">
-        <h2 className="text-lg font-semibold">{mode === 'start' ? t('title') : t('settingsTitle')}</h2>
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold">{t('title')}</h2>
+          <p className="text-xs text-muted-foreground">
+            {view.status === 'restoring' ? t('restoring') : active ? t('on') : t('off')}
+          </p>
+        </div>
         <button
           type="button"
           onClick={onClose}
@@ -81,7 +117,8 @@ export function AwaySheet({
         </button>
       </div>
 
-      <fieldset disabled={saving} className="space-y-6 p-6">
+      <fieldset disabled={saving} className="min-w-0 space-y-6 p-6">
+        <AwayProblems view={view} />
         <section className="space-y-3">
           <h3 className="flex items-center gap-2 text-sm font-medium">
             <Thermometer className="size-4 text-muted-foreground" />
@@ -161,7 +198,7 @@ export function AwaySheet({
           </section>
         )}
 
-        {mode === 'start' && <p className="text-sm text-muted-foreground">{t('startAlso')}</p>}
+        {!active && <p className="text-sm text-muted-foreground">{t('startAlso')}</p>}
         {error && (
           <p
             role="alert"
@@ -170,15 +207,28 @@ export function AwaySheet({
             {error}
           </p>
         )}
-        <button
-          type="button"
-          onClick={submit}
-          disabled={saving || sameTimes}
-          className="flex w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-40"
-        >
-          {saving && <Loader2 className="size-4 animate-spin" />}
-          {saving ? t('working') : mode === 'start' ? t('turnOn') : tc('saveChanges')}
-        </button>
+        <div className="space-y-2">
+          {/* Lo principal: activarlo si está apagado, darlo por terminado si está puesto. */}
+          <button
+            type="button"
+            onClick={() => run(active ? endAwayMode : () => startAwayMode(draft))}
+            disabled={saving || (!active && sameTimes)}
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-40"
+          >
+            {saving && <Loader2 className="size-4 animate-spin" />}
+            {saving ? t('working') : active ? t('turnOff') : t('turnOn')}
+          </button>
+          {dirty && (
+            <button
+              type="button"
+              onClick={() => run(() => updateAwaySettings(draft))}
+              disabled={saving || sameTimes}
+              className="min-h-11 w-full rounded-md border border-border px-4 text-sm font-medium transition hover:bg-accent disabled:opacity-40"
+            >
+              {active ? tc('saveChanges') : t('saveOnly')}
+            </button>
+          )}
+        </div>
       </fieldset>
     </BottomSheet>
   );

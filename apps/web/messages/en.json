@@ -163,8 +163,8 @@
       "restoring": "Putting the house back as it was…",
       "turnOn": "Turn on",
       "turnOff": "I'm back",
-      "settings": "Away settings",
-      "settingsTitle": "Away settings",
+      "manage": "Manage",
+      "saveOnly": "Save without turning on",
       "summaryHeating": "Heating at {degrees} °C",
       "summaryHeatingOff": "Heating off",
       "summaryLights": "Lights around {start}–{end}",
@@ -428,6 +428,9 @@
     }
   },
   "nav": {
+    "away": "Away from home",
+    "awayOn": "On",
+    "awayRestoring": "Restoring",
     "family": "Family",
     "domotics": "Home automation",
     "cameras": "Cameras",

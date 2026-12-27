@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   CalendarHeart,
   Camera,
@@ -13,6 +13,7 @@ import {
   House,
   Flame,
   Lightbulb,
+  Luggage,
   Menu,
   Printer,
   Server,
@@ -32,7 +33,9 @@ import type { HouseholdRole } from '@pradomotica/db';
 
 import { ThemeToggle } from '@/components/theme-toggle';
 import type { HouseholdSection } from '@/lib/household-sections';
+import type { AwayView } from '@/lib/away-mode-logic';
 import { AccountMenu } from './account-menu';
+import { AwaySheet } from './away-sheet';
 import { HouseholdSwitcher } from './household-switcher';
 import { AvyraLogo } from '@/components/avyra-logo';
 import { VacuumIcon } from '@/components/vacuum-icon';
@@ -157,6 +160,8 @@ interface DashboardNavProps {
   /** Secciones del hogar activo que este usuario puede abrir. */
   allowedSections: HouseholdSection[];
   pulse?: HomePulse;
+  /** «Fuera de casa»; `null` para quien no puede manejarlo. */
+  away?: AwayView | null;
 }
 
 function NavLinks({
@@ -363,8 +368,11 @@ export function DashboardNav({
   isSuperAdmin,
   allowedSections,
   pulse = EMPTY_PULSE,
+  away = null,
 }: DashboardNavProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [awayOpen, setAwayOpen] = useState(false);
+  const router = useRouter();
   const tn = useTranslations('nav');
   const allowed = new Set(allowedSections);
   const rawRole = households.find((h) => h.id === activeHouseholdId)?.role;
@@ -382,15 +390,38 @@ export function DashboardNav({
   /** Pie común a la barra y al cajón: administración del hogar y ficha de cuenta. */
   const footer = (onClose?: () => void) => (
     <div className="relative mt-auto space-y-4 pt-8">
-      <NavLinks
-        items={secondaryNav}
-        onClose={onClose}
-        isSuperAdmin={isSuperAdmin}
-        allowed={allowed}
-        pulse={pulse}
-        stagger={false}
-        compact
-      />
+      <div className="space-y-1">
+        {away && (
+          <button
+            type="button"
+            onClick={() => {
+              onClose?.();
+              setAwayOpen(true);
+              // El layout no se recarga al navegar: trae el estado de ahora.
+              router.refresh();
+            }}
+            aria-haspopup="dialog"
+            className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-[13px] text-muted-foreground transition-all duration-300 hover:bg-accent/60 hover:text-foreground"
+          >
+            <Luggage className={`size-4 shrink-0 ${away.status === 'off' ? '' : 'text-primary'}`} />
+            <span className="truncate">{tn('away')}</span>
+            {away.status !== 'off' && (
+              <span className="ml-auto size-1.5 shrink-0 rounded-full bg-primary">
+                <span className="sr-only">{tn(away.status === 'on' ? 'awayOn' : 'awayRestoring')}</span>
+              </span>
+            )}
+          </button>
+        )}
+        <NavLinks
+          items={secondaryNav}
+          onClose={onClose}
+          isSuperAdmin={isSuperAdmin}
+          allowed={allowed}
+          pulse={pulse}
+          stagger={false}
+          compact
+        />
+      </div>
       <AccountMenu
         name={name}
         email={email}
@@ -404,6 +435,9 @@ export function DashboardNav({
 
   return (
     <>
+      {/* Fuera del cajón: al abrir la hoja, el cajón se cierra. */}
+      {awayOpen && away && <AwaySheet view={away} onClose={() => setAwayOpen(false)} />}
+
       {/* ── Desktop sidebar ────────────────────────────────── */}
       {/* Altura fija de pantalla con scroll propio: el panel no debe arrastrar
           la barra hacia arriba cuando una sección es larga. */}

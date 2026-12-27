@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { cache } from 'react';
 import { and, eq, ne } from 'drizzle-orm';
 
 import {
@@ -258,7 +259,8 @@ export async function saveAwaySettings(householdId: string, userId: string, sett
   await change(householdId, userId, () => ({ settings }));
 }
 
-export async function getAwayView(householdId: string): Promise<AwayView> {
+/** Una lectura por petición: la comparten la barra lateral y la portada. */
+export const getAwayView = cache(async (householdId: string): Promise<AwayView> => {
   const [row, all] = await Promise.all([readRow(householdId), householdLights(householdId)]);
   const usable = all.filter((l) => l.entityId).map(({ id, name }) => ({ id, name }));
   const progress = readProgress(row);
@@ -271,4 +273,4 @@ export async function getAwayView(householdId: string): Promise<AwayView> {
       .filter((c) => c.offlineSince !== null)
       .map((c) => c.name),
   };
-}
+});

@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 
 import { auth, signOut } from '@/lib/auth';
+import { getAwayView } from '@/lib/away-mode';
 import { getUserHouseholds, getActiveHouseholdId } from '@/lib/household';
 import { getHouseOverview, pulseFromOverview } from '@/lib/home-pulse';
 import { filterOverview } from '@/lib/home-overview-filter';
@@ -28,11 +29,13 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // techo de espera, así que no puede retrasar la navegación aunque Home
   // Assistant esté caído. Se recorta a las secciones que este usuario puede
   // abrir: a un usuario de solo lectura sin Luces no se le encienden halos dorados.
-  const [overview, sectionAccess] = await Promise.all([
+  const [overview, sectionAccess, away] = await Promise.all([
     getHouseOverview(activeHouseholdId),
     getSectionAccess(),
+    activeHouseholdId ? getAwayView(activeHouseholdId).catch(() => null) : null,
   ]);
   const allowed = sectionAccess?.allowed ?? new Set(HOUSEHOLD_SECTIONS);
+  const canManage = sectionAccess?.role === 'owner' || sectionAccess?.role === 'admin';
   const pulse = pulseFromOverview(filterOverview(overview, allowed));
 
   const logoutAction = async () => {
@@ -59,6 +62,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         isSuperAdmin={superAdmin}
         allowedSections={[...allowed]}
         pulse={pulse}
+        away={canManage ? away : null}
       />
 
       {/* El id lo usa BackToTop para saber qué contenedor desplazar. */}

@@ -314,7 +314,7 @@ export function AcScheduleModal({
 
               {/* Time + temp */}
               <div className="flex gap-2">
-                <div className="flex-1">
+                <div className="min-w-0 flex-1">
                   <label className="sr-only" htmlFor="ac-slot-time">{t('slotTime')}</label>
                   <input
                     id="ac-slot-time"
@@ -325,7 +325,7 @@ export function AcScheduleModal({
                   />
                 </div>
                 {newMode !== 'off' && newMode !== 'fan_only' && (
-                  <div className="flex-1">
+                  <div className="min-w-0 flex-1">
                     <label className="sr-only" htmlFor="ac-slot-temp">{t('slotTemp')}</label>
                     <input
                       id="ac-slot-temp"

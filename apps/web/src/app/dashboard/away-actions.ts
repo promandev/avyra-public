@@ -25,7 +25,8 @@ async function run(work: (householdId: string, userId: string) => Promise<void>)
     console.error('[away] Action failed:', err instanceof Error ? err.message : err);
     return { error: (await getTranslations('dashboard.away'))('failed') };
   }
-  revalidatePath('/dashboard');
+  // La barra lateral también lo enseña.
+  revalidatePath('/dashboard', 'layout');
   return {};
 }
 

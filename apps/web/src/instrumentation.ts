@@ -648,7 +648,7 @@ export async function register() {
         ALTER TABLE "cv_bank_versions" ADD COLUMN IF NOT EXISTS "label" text;
         UPDATE "cv_bank_versions" SET "label" = '1.' || ("version" - 1) || '.0' WHERE "label" IS NULL;
 
-        -- Modo «Fuera de casa» (0031). No es crítica: sin ella la portada no enseña la tarjeta.
+        -- Modo «Fuera de casa» (0031). No es crítica: sin ella no se enseña en el menú.
         CREATE TABLE IF NOT EXISTS "away_mode" (
           "household_id" text PRIMARY KEY NOT NULL REFERENCES "households"("id") ON DELETE CASCADE,
           "status" text DEFAULT 'off' NOT NULL,

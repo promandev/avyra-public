@@ -163,8 +163,8 @@
       "restoring": "Remise de la maison dans son état précédent…",
       "turnOn": "Activer",
       "turnOff": "Je suis rentré",
-      "settings": "Réglages d’absence",
-      "settingsTitle": "Réglages d’absence",
+      "manage": "Gérer",
+      "saveOnly": "Enregistrer sans activer",
       "summaryHeating": "Chauffage à {degrees} °C",
       "summaryHeatingOff": "Chauffage éteint",
       "summaryLights": "Lumières vers {start}–{end}",
@@ -428,6 +428,9 @@
     }
   },
   "nav": {
+    "away": "Absent de la maison",
+    "awayOn": "Activé",
+    "awayRestoring": "Retour",
     "family": "Famille",
     "domotics": "Domotique",
     "cameras": "Caméras",
