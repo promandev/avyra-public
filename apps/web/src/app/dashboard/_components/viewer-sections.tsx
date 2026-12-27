@@ -147,8 +147,6 @@ function ViewerSectionsSheet({
       </div>
 
       <div className="space-y-5 p-6">
-        <p className="text-sm text-muted-foreground">{t('note')}</p>
-
         {group(tn('domotics'), DOMOTICS_SECTIONS)}
         {group(t('groupHome'), HOME_SECTIONS)}
 

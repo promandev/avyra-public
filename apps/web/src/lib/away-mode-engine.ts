@@ -128,7 +128,7 @@ async function applyHeating(
       done = !left.mode && !left.target;
     }
   } catch {
-    // Queda pendiente: lo dice la portada y lo repite la próxima pasada.
+    // Queda pendiente: lo dice la hoja de ajustes y lo repite la próxima pasada.
   }
   if (done) {
     memory.retry.delete(thermostat.id);
@@ -276,6 +276,34 @@ async function restoreHubs(state: AwayState, deps: AwayDeps): Promise<AwayPendin
   if (state.snapshot.hubs?.length) await deps.releaseHubs(state.snapshot.hubs);
   state.snapshot.hubs = null;
   return [];
+}
+
+export interface AwayEvent {
+  type: 'paused' | 'light' | 'camera_offline' | 'camera_back' | 'pending' | 'resolved' | 'restored';
+  detail: Record<string, unknown>;
+}
+
+/** Qué ha cambiado en una pasada, para el registro. */
+export function awayEvents(before: AwayState, after: AwayState): AwayEvent[] {
+  const events: AwayEvent[] = [];
+  const paused = after.snapshot.automations.filter((id) => !before.snapshot.automations.includes(id));
+  if (paused.length > 0) events.push({ type: 'paused', detail: { automations: paused } });
+
+  for (const [id, phase] of Object.entries(after.progress.lights)) {
+    if (before.progress.lights[id] !== phase) events.push({ type: 'light', detail: { id, phase } });
+  }
+  for (const [id, { name, offlineSince }] of Object.entries(after.progress.cameras)) {
+    const wasOffline = (before.progress.cameras[id]?.offlineSince ?? null) !== null;
+    if ((offlineSince !== null) !== wasOffline) {
+      events.push({ type: wasOffline ? 'camera_back' : 'camera_offline', detail: { id, name } });
+    }
+  }
+  const missing = (from: AwayPending[], other: AwayPending[]) =>
+    from.filter((p) => !other.some((o) => o.part === p.part && o.name === p.name));
+  for (const p of missing(after.progress.pending, before.progress.pending)) events.push({ type: 'pending', detail: { ...p } });
+  for (const p of missing(before.progress.pending, after.progress.pending)) events.push({ type: 'resolved', detail: { ...p } });
+  if (before.status === 'restoring' && after.status === 'off') events.push({ type: 'restored', detail: {} });
+  return events;
 }
 
 /** Una pasada. Modifica `state` y lo guarda sólo si ha cambiado. */

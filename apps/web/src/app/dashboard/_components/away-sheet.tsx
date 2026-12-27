@@ -103,9 +103,9 @@ export function AwaySheet({ view, onClose }: { view: AwayView; onClose: () => vo
       <div className="flex items-center justify-between border-b border-border px-6 py-4">
         <div className="min-w-0">
           <h2 className="text-lg font-semibold">{t('title')}</h2>
-          <p className="text-xs text-muted-foreground">
-            {view.status === 'restoring' ? t('restoring') : active ? t('on') : t('off')}
-          </p>
+          {view.status !== 'off' && (
+            <p className="text-xs text-muted-foreground">{active ? t('on') : t('restoring')}</p>
+          )}
         </div>
         <button
           type="button"
@@ -153,7 +153,6 @@ export function AwaySheet({ view, onClose }: { view: AwayView; onClose: () => vo
               </StepButton>
             </div>
           )}
-          <p className="text-xs text-muted-foreground">{t('heatingHint')}</p>
         </section>
 
         {view.lights.length > 0 && (

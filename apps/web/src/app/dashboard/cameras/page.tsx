@@ -99,7 +99,6 @@ export default async function CamerasPage() {
           <header className="mb-8 flex flex-wrap items-end justify-between gap-4 animate-fade-in-down">
             <div>
               <h1 className="text-3xl font-semibold tracking-tight">{t('title')}</h1>
-              <p className="text-sm text-muted-foreground">{t('addFirst')}</p>
             </div>
             {canManage && <AddCameraButton isAdmin={isAdmin} />}
           </header>

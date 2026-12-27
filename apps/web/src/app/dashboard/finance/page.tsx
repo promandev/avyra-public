@@ -15,7 +15,7 @@ export default async function FinancePage() {
 
   return (
     <div className="container py-10">
-      <PageHeader title={t('title')} subtitle={t('subtitle')} />
+      <PageHeader title={t('title')} />
 
       <FinanceClient />
     </div>

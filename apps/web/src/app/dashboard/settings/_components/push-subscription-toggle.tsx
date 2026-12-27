@@ -1,27 +1,38 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { Bell, BellOff, Loader2 } from 'lucide-react';
 
 interface Props {
   vapidPublicKey: string;
-  showDiagnostics?: boolean;
 }
 
 type PermissionState = 'default' | 'granted' | 'denied' | 'unsupported';
 
-export function PushSubscriptionToggle({ vapidPublicKey, showDiagnostics = false }: Props) {
+export function PushSubscriptionToggle({ vapidPublicKey }: Props) {
   const t = useTranslations('account');
   const [permission, setPermission] = useState<PermissionState>('default');
   const [subscribed, setSubscribed] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [diagLogs, setDiagLogs] = useState<string[]>([]);
+  const [failed, setFailed] = useState(false);
+  const steps = useRef<string[]>([]);
   const [blockedByAdmin, setBlockedByAdmin] = useState(false);
 
   function logStep(message: string) {
-    const stamp = new Date().toLocaleTimeString();
-    setDiagLogs((prev) => [`${stamp} - ${message}`, ...prev].slice(0, 12));
+    steps.current = [...steps.current, `${new Date().toISOString()} ${message}`.slice(0, 300)].slice(-20);
+  }
+
+  /** Los pasos van al registro del servidor, no a la pantalla. */
+  function report(outcome: 'subscribed' | 'unsubscribed' | 'error') {
+    const body = JSON.stringify({ outcome, permission: Notification.permission, steps: steps.current });
+    steps.current = [];
+    void fetch('/api/push/log', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+      keepalive: true,
+    }).catch(() => undefined);
   }
 
   useEffect(() => {
@@ -50,6 +61,7 @@ export function PushSubscriptionToggle({ vapidPublicKey, showDiagnostics = false
       .catch((err) => {
         console.error(err);
         logStep(`Error registrando Service Worker: ${formatError(err)}`);
+        report('error');
       })
       .finally(() => {
         setLoading(false);
@@ -59,6 +71,7 @@ export function PushSubscriptionToggle({ vapidPublicKey, showDiagnostics = false
 
   async function subscribe() {
     setLoading(true);
+    setFailed(false);
     logStep('Iniciando alta de notificaciones...');
     try {
       const reg = await navigator.serviceWorker.ready;
@@ -83,6 +96,7 @@ export function PushSubscriptionToggle({ vapidPublicKey, showDiagnostics = false
           setBlockedByAdmin(true);
           await sub.unsubscribe();
           logStep('El administrador ha desactivado las notificaciones para esta cuenta');
+          report('error');
           return;
         }
         throw new Error(`API /api/push/subscribe fallo (${res.status}): ${body}`);
@@ -93,10 +107,13 @@ export function PushSubscriptionToggle({ vapidPublicKey, showDiagnostics = false
       setSubscribed(true);
       setPermission('granted');
       logStep('Notificaciones activadas con exito');
+      report('subscribed');
     } catch (err) {
       console.error('[push] subscribe error', err);
       setPermission(Notification.permission as PermissionState);
       logStep(`Error al activar notificaciones: ${formatError(err)}`);
+      setFailed(true);
+      report('error');
     } finally {
       setLoading(false);
     }
@@ -104,6 +121,7 @@ export function PushSubscriptionToggle({ vapidPublicKey, showDiagnostics = false
 
   async function unsubscribe() {
     setLoading(true);
+    setFailed(false);
     logStep('Iniciando baja de notificaciones...');
     try {
       const reg = await navigator.serviceWorker.ready;
@@ -125,9 +143,12 @@ export function PushSubscriptionToggle({ vapidPublicKey, showDiagnostics = false
       }
       setSubscribed(false);
       logStep('Notificaciones desactivadas');
+      report('unsubscribed');
     } catch (err) {
       console.error('[push] unsubscribe error', err);
       logStep(`Error al desactivar notificaciones: ${formatError(err)}`);
+      setFailed(true);
+      report('error');
     } finally {
       setLoading(false);
     }
@@ -155,14 +176,7 @@ export function PushSubscriptionToggle({ vapidPublicKey, showDiagnostics = false
         <p className="text-sm text-destructive">{t('pushBlockedByAdmin')}</p>
       )}
       <div className="flex items-center justify-between gap-4">
-        <div>
-          <p className="text-sm font-medium">
-            {subscribed ? t('pushActive') : t('pushInactive')}
-          </p>
-          <p className="text-xs text-foreground/70">
-            {subscribed ? t('pushActiveDesc') : t('pushInactiveDesc')}
-          </p>
-        </div>
+        <p className="text-sm font-medium">{subscribed ? t('pushActive') : t('pushInactive')}</p>
         <button
           onClick={subscribed ? unsubscribe : subscribe}
           disabled={loading}
@@ -178,27 +192,10 @@ export function PushSubscriptionToggle({ vapidPublicKey, showDiagnostics = false
           {subscribed ? t('pushDisable') : t('pushEnable')}
         </button>
       </div>
-
-      {showDiagnostics && (
-        <div className="rounded-md border border-border bg-muted/30 p-3">
-          <div className="mb-1 flex items-center justify-between">
-            <p className="text-xs font-medium uppercase tracking-wide text-foreground/70">
-              {t('pushDiagTitle')}
-            </p>
-            <p className="text-xs text-foreground/70">{t('pushDiagPermission', { permission })}</p>
-          </div>
-          {diagLogs.length === 0 ? (
-            <p className="text-xs text-foreground/70">{t('pushDiagEmpty')}</p>
-          ) : (
-            <div className="max-h-40 space-y-1 overflow-auto pr-1">
-              {diagLogs.map((line, idx) => (
-                <p key={`${idx}-${line}`} className="text-xs text-foreground/85">
-                  {line}
-                </p>
-              ))}
-            </div>
-          )}
-        </div>
+      {failed && (
+        <p role="alert" className="text-sm text-destructive">
+          {t('pushFailed')}
+        </p>
       )}
     </div>
   );

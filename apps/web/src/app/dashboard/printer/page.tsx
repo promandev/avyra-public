@@ -16,7 +16,7 @@ export default async function PrinterPage() {
 
   return (
     <div className="container py-10">
-      <PageHeader title={t('title')} subtitle={t('subtitle')} />
+      <PageHeader title={t('title')} />
 
       <PrinterClient configured={isPrinterConfigured()} />
     </div>

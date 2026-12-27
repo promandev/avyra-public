@@ -541,7 +541,6 @@ function UsersPushSection({ allUsers }: { allUsers: AdminUser[] }) {
           <Bell className="size-4 text-foreground/70" />
           {t('pushAdminSectionTitle')}
         </p>
-        <p className="mt-0.5 text-xs text-foreground/70">{t('pushAdminSectionDesc')}</p>
       </div>
       <div className="space-y-1.5">
         {allUsers.map((u) => (

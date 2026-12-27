@@ -28,7 +28,7 @@ export default async function CvPage() {
 
   return (
     <div className="container py-10">
-      <PageHeader title={t('title')} subtitle={t('subtitle')} />
+      <PageHeader title={t('title')} />
       <CvClient workerProblem={workerProblem} hasBank={bank !== null} />
     </div>
   );

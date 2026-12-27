@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  awayEvents,
   convergeAway,
   emptyProgress,
   emptySnapshot,
@@ -219,4 +220,25 @@ test('cámara caída: se nombra enseguida, avisa a los 15 minutos y al volver', 
   h.cameraAnswers = true;
   for (let i = 0; i < 6; i++) await pass();
   assert.deepEqual(h.alerts, ['offline', 'recovered']);
+});
+
+test('registro: sólo apunta lo que cambia de una pasada a otra', () => {
+  const base: AwayState = {
+    status: 'on',
+    settings: defaultAwaySettings(['l']),
+    snapshot: emptySnapshot(),
+    progress: { ...emptyProgress(), cameras: { c: { name: 'Salón', offlineSince: null, alerted: false } } },
+  };
+  assert.deepEqual(awayEvents(base, structuredClone(base)), []);
+
+  const worse = structuredClone(base);
+  worse.snapshot.automations = ['night'];
+  worse.progress.lights = { l: 'on' };
+  worse.progress.cameras.c!.offlineSince = 1;
+  worse.progress.pending = [{ part: 'heating', name: 'Termostato' }];
+  assert.deepEqual(awayEvents(base, worse).map((e) => e.type), ['paused', 'light', 'camera_offline', 'pending']);
+
+  // Al terminar se vacía todo: eso no es que la cámara haya vuelto.
+  const done: AwayState = { ...base, status: 'off', progress: emptyProgress() };
+  assert.deepEqual(awayEvents({ ...worse, status: 'restoring' }, done).map((e) => e.type), ['resolved', 'restored']);
 });

@@ -164,7 +164,6 @@ function MembersBlock({ members, users }: { members: MemberItem[]; users: { id: 
     <section className={card}>
       <BlockHeader
         title={t('settings.members')}
-        hint={t('settings.membersHint')}
         addLabel={t('settings.addMember')}
         onAdd={() => setEditing({})}
       />

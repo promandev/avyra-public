@@ -77,7 +77,6 @@ export default async function HeatingPage() {
     <div className="container py-10">
       <PageHeader
         title={t('title')}
-        subtitle={list.length === 0 ? t('addFirst') : t('deviceCount', { count: list.length })}
         action={canManage ? <AddThermostatButton /> : undefined}
       />
 

@@ -191,7 +191,6 @@ export function SelectionEditor({
           </button>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">{t('renderHint')}</p>
     </section>
   );
 }
@@ -254,7 +253,6 @@ function VariantField({
           className={inputClass}
         />
       )}
-      {!isVariant && <p className="text-xs text-muted-foreground">{t('adaptedHint')}</p>}
     </div>
   );
 }

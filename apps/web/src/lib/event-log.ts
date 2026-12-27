@@ -1,0 +1,51 @@
+import 'server-only';
+import { and, like, lt, or } from 'drizzle-orm';
+
+import { auditLog, getDb } from '@pradomotica/db';
+import { newId } from './id';
+
+/**
+ * Registro de la casa en `audit_log`: avisos enviados y «Fuera de casa». Los
+ * logs del contenedor se pierden con cada despliegue; esto no.
+ *
+ * Escribir aquí nunca debe romper a quien lo llama: todo error se traga.
+ */
+export interface EventEntry {
+  userId?: string | null;
+  /** Sobre qué: hogar, aparato o categoría. */
+  target?: string | null;
+  metadata?: Record<string, unknown>;
+}
+
+const RETENTION_MS = 30 * 24 * 60 * 60_000;
+const PRUNE_EVERY_MS = 6 * 60 * 60_000;
+let lastPruneAt = 0;
+
+export function logEvent(action: `push.${string}` | `away.${string}`, entry: EventEntry = {}): void {
+  void write(action, entry).catch((err) =>
+    console.error('[event-log] Write failed:', err instanceof Error ? err.message : err),
+  );
+}
+
+async function write(action: string, { userId, target, metadata }: EventEntry): Promise<void> {
+  const db = getDb();
+  await db.insert(auditLog).values({
+    id: newId(),
+    userId: userId ?? null,
+    action,
+    target: target ?? null,
+    metadata: metadata ?? null,
+  });
+
+  const now = Date.now();
+  if (now - lastPruneAt < PRUNE_EVERY_MS) return;
+  lastPruneAt = now;
+  await db
+    .delete(auditLog)
+    .where(
+      and(
+        lt(auditLog.createdAt, new Date(now - RETENTION_MS)),
+        or(like(auditLog.action, 'push.%'), like(auditLog.action, 'away.%')),
+      ),
+    );
+}

@@ -354,11 +354,11 @@ export function AcScheduleModal({
           </div>
 
           {/* Footer */}
-          <div className="border-t border-border px-5 py-3 shrink-0">
-            <p className="text-xs text-muted-foreground">
-              {ac.haEntityId ? t('scheduleHaInfo') : t('scheduleNoHaWarning')}
+          {!ac.haEntityId && (
+            <p className="shrink-0 border-t border-border px-5 py-3 text-xs text-muted-foreground">
+              {t('scheduleNoHaWarning')}
             </p>
-          </div>
+          )}
         </div>
       </div>
     </div>,

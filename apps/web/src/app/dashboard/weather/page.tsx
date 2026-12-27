@@ -57,7 +57,7 @@ export default async function WeatherPage() {
 
   return (
     <div className="container py-10">
-      <PageHeader title={t('section.title')} subtitle={t('section.subtitle')} />
+      <PageHeader title={t('section.title')} />
       {address ? (
         <Suspense fallback={<WeatherSkeleton />}>
           <WeatherBody address={address} />

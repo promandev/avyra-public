@@ -188,7 +188,6 @@ export function DetectionDialog({
                 value={draft.soundThreshold}
                 onChange={(soundThreshold) => edit({ soundThreshold })}
               />
-              <p className="text-xs text-muted-foreground">{t('detectionSoundHint')}</p>
             </section>
 
             <section className="space-y-3">
@@ -206,7 +205,6 @@ export function DetectionDialog({
                 onChange={(motionSensitivity) => edit({ motionSensitivity })}
               />
               <p className="text-xs text-muted-foreground">
-                {t('detectionMotionHint')}{' '}
                 {draft.modes.length > 0
                   ? t('detectionReactsTo', {
                       modes: draft.modes.map((mode) => t(`detectionMode_${mode}`)).join(', '),

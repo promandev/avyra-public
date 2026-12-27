@@ -6,8 +6,8 @@
     "saveChanges": "Save changes",
     "cancel": "Cancel",
     "delete": "Delete",
-    "pushOn": "Notifications on · tap to mute",
-    "pushOff": "Notifications muted · tap to enable",
+    "pushOn": "Alerts on",
+    "pushOff": "Alerts muted",
     "edit": "Edit",
     "close": "Close",
     "name": "Name",
@@ -158,7 +158,6 @@
     "away": {
       "title": "Away from home",
       "titleOn": "You are away from home",
-      "off": "Get the house ready for an absence.",
       "on": "On.",
       "restoring": "Putting the house back as it was…",
       "turnOn": "Turn on",
@@ -168,8 +167,8 @@
       "summaryHeating": "Heating at {degrees} °C",
       "summaryHeatingOff": "Heating off",
       "summaryLights": "Lights around {start}–{end}",
-      "cameraOffline": "{name} is not responding. Check that it is plugged in.",
-      "pending": "Pending: {what}. It retries by itself.",
+      "cameraOffline": "{name} is not responding. Plug it in.",
+      "pending": "Pending: {what}.",
       "part_heating": "heating",
       "part_schedules": "heating schedules",
       "part_lights": "light",
@@ -177,17 +176,17 @@
       "heating": "Heating",
       "heatingHold": "Fixed temperature",
       "heatingOff": "Off",
-      "heatingHint": "Schedules are paused and resume when you are back.",
       "colder": "Half a degree lower",
       "warmer": "Half a degree higher",
       "lights": "Evening lights",
       "lightsOn": "Turn on",
       "lightsOff": "Turn off",
-      "lightsHint": "Each day they turn on up to {minutes} min earlier and off up to {minutes} min later, at random.",
+      "lightsHint": "Up to {minutes} min of random variation.",
       "sameTimes": "The two times cannot be the same.",
-      "startAlso": "The family screen is also turned off and the cameras are checked. If they are unplugged, plug them in before you leave.",
+      "startAlso": "The family screen is turned off too. Leave the cameras plugged in.",
       "working": "Applying…",
-      "failed": "Could not save. Try again."
+      "failed": "Could not save. Try again.",
+      "problems": "Something is pending"
     },
     "tiles": {
       "climate": "Climate",
@@ -261,14 +260,12 @@
     "chart": {
       "rain": "rain",
       "rainWithMm": "rain · {mm} mm",
-      "hint": "Tap or hover over the chart to see each hour",
       "keyboardHint": "Use the arrow keys to move between hours.",
       "describe": "{time}: {condition}, {temp}°, {prob}% chance of rain.",
       "describeMm": "{mm} mm expected."
     },
     "section": {
       "title": "Weather",
-      "subtitle": "The forecast for your home's address.",
       "highLow": "H: {max}° · L: {min}°",
       "feelsLikeShort": "Feels like {value}°",
       "source": "{location} · Open-Meteo, RainViewer",
@@ -486,7 +483,6 @@
   },
   "cameras": {
     "title": "Cameras",
-    "addFirst": "Add your first camera with the button on the right.",
     "connectedCount": "{count, plural, one {# camera connected} other {# cameras connected}}",
     "noConnected": "No cameras connected yet",
     "addInstructions": "Press <b>Add camera</b> and enter the IP of your yi-hack camera. The snapshot URL is usually",
@@ -626,9 +622,7 @@
     "detectionFailed": "That could not be completed. Try again.",
     "detectionSound": "Noise detection",
     "detectionSoundThreshold": "Noise threshold",
-    "detectionSoundHint": "With a lower threshold, quieter noises trigger the camera.",
     "detectionMotion": "Motion sensitivity",
-    "detectionMotionHint": "With higher sensitivity, a smaller movement is enough.",
     "detectionLevel_low": "Low",
     "detectionLevel_medium": "Medium",
     "detectionLevel_high": "High",
@@ -643,8 +637,6 @@
   },
   "lights": {
     "title": "Lights",
-    "addFirst": "Add your first smart plug or bulb.",
-    "deviceCount": "{count, plural, one {# device configured} other {# devices configured}}",
     "noDevices": "No plugs or lights configured yet.",
     "addHint": "Press «Add light» to get started.",
     "addLight": "Add light",
@@ -668,12 +660,10 @@
     "tapoHelp": "Enables on/off control without Home Assistant."
   },
   "heating": {
-    "awayHold": "Away mode keeps the heating at {degrees} °C and pauses the schedules. If you change it here, it goes back to that value.",
-    "awayOff": "Away mode keeps the heating off and pauses the schedules. If you turn it on here, it turns off again.",
+    "awayHold": "Away mode keeps it at {degrees} °C.",
+    "awayOff": "Away mode keeps it off.",
     "awayLink": "Change settings",
     "title": "Heating",
-    "addFirst": "Add your first smart thermostat.",
-    "deviceCount": "{count, plural, one {# thermostat configured} other {# thermostats configured}}",
     "noDevices": "No thermostats configured yet.",
     "addHint": "Press «Add thermostat» to get started.",
     "addThermostat": "Add thermostat",
@@ -700,7 +690,6 @@
     "scheduleModeHeat": "Heat",
     "scheduleModeOff": "Off",
     "scheduleNoHa": "No HA",
-    "scheduleHaInfo": "Schedules are automatically synced with Home Assistant.",
     "scheduleNoHaWarning": "No HA entity configured. Schedules are saved locally but won't trigger automatically.",
     "schedulePresetWeekdays": "Mon-Fri",
     "schedulePresetWeekend": "Sat-Sun",
@@ -730,8 +719,6 @@
   },
   "ac": {
     "title": "Air conditioning",
-    "addFirst": "Add your first air conditioning unit.",
-    "unitCount": "{count, plural, one {# unit configured} other {# units configured}}",
     "noDevices": "No AC units configured yet.",
     "addHint": "Press «Add AC» to get started.",
     "addAc": "Add AC",
@@ -769,7 +756,6 @@
     "scheduleMode_off": "Off",
     "scheduleModeOff": "Off",
     "scheduleNoHa": "No HA",
-    "scheduleHaInfo": "Schedules are automatically synced with Home Assistant.",
     "scheduleNoHaWarning": "No HA entity configured. Schedules are saved locally but won't trigger automatically.",
     "schedulePresetWeekdays": "Mon-Fri",
     "schedulePresetWeekend": "Sat-Sun",
@@ -792,8 +778,6 @@
   },
   "vacuum": {
     "title": "Robot vacuum",
-    "addFirst": "Add your first robot vacuum.",
-    "unitCount": "{count, plural, one {# robot configured} other {# robots configured}}",
     "noDevices": "No robot vacuums configured yet.",
     "addHint": "Press “Add robot” to get started.",
     "addVacuum": "Add robot",
@@ -870,7 +854,6 @@
     "scheduleEnd": "Return home",
     "scheduleEndToggle": "Return home when the slot ends",
     "scheduleNoHa": "No HA",
-    "scheduleHaInfo": "Schedules are synced automatically with Home Assistant.",
     "scheduleNoHaWarning": "No HA entity configured. Schedules are saved locally but won't run automatically.",
     "schedulePresetWeekdays": "Mon-Fri",
     "schedulePresetWeekend": "Sat-Sun",
@@ -894,8 +877,6 @@
   },
   "litter": {
     "title": "Litter box",
-    "addFirst": "Add your automatic litter box with the button on the right.",
-    "unitCount": "{count, plural, one {# litter box} other {# litter boxes}}",
     "noDevices": "No litter box yet.",
     "addHint": "Link it in Home Assistant first, then add it here with its entities.",
     "addLitter": "Add litter box",
@@ -946,7 +927,7 @@
     "catInvalid": "Enter a name and a weight between 0.5 and 20 kg.",
     "cats": "Cats",
     "catsTitle": "Your cats",
-    "catsHint": "Each visit goes to the cat with the closest weight. If the scale is off, adjust the reference weight here.",
+    "catsHint": "Each visit goes to the cat with the closest weight.",
     "noCats": "No cats yet.",
     "catName": "Name",
     "catWeight": "Reference weight",
@@ -1013,28 +994,16 @@
     "pushBlocked": "You have blocked notifications on this device. To enable them, go to your browser settings and allow notifications for this site.",
     "pushActive": "Notifications active on this device",
     "pushInactive": "Notifications disabled",
-    "pushActiveDesc": "You will receive the house alerts on this device.",
-    "pushInactiveDesc": "Enable them to receive the house alerts in real time.",
     "pushEnable": "Enable",
     "pushDisable": "Disable",
-    "pushDiagTitle": "Push diagnostics",
-    "pushDiagPermission": "Permission: {permission}",
-    "pushDiagEmpty": "No diagnostic events yet.",
-    "pushCategoriesDesc": "Choose what the house tells you about. These only apply to your account.",
     "pushCategory_cameras": "Cameras",
-    "pushCategoryHint_cameras": "Motion, sound, people and pets.",
     "pushCategory_lights": "Lights",
-    "pushCategoryHint_lights": "Lights switched on or off without using the app.",
     "pushCategory_heating": "Heating",
-    "pushCategoryHint_heating": "On, off and setpoint changes.",
     "pushCategory_ac": "Air conditioning",
-    "pushCategoryHint_ac": "On, off and setpoint changes.",
     "pushCategory_vacuum": "Vacuum",
-    "pushCategoryHint_vacuum": "Cleaning start and finish, and robot errors.",
     "pushCategory_litter": "Litter box",
     "pushCategoryHint_litter": "Yesterday's summary at 10:00 and litter box errors.",
     "pushCategory_printer": "Printer",
-    "pushCategoryHint_printer": "Finished jobs, out of paper and jams.",
     "pushCategory_family": "Family",
     "pushCategoryHint_family": "Tomorrow's agenda digest at 20:00 and event reminders.",
     "pushBlockedByAdmin": "An administrator has disabled push notifications for your account.",
@@ -1059,7 +1028,6 @@
     "addressLabel": "Address / Location",
     "addressForWeather": "(for weather)",
     "addressPlaceholder": "E.g. London, or 10 Downing Street, London",
-    "addressHint": "Used to retrieve the household's weather forecast.",
     "confirmLeave": "Leave?",
     "confirmBtn": "Confirm",
     "leaveHousehold": "Leave household",
@@ -1071,7 +1039,6 @@
     "householdNamePlaceholder": "My home",
     "createHouseholdBtn": "Create household",
     "noHouseholds": "You are not a member of any household yet.",
-    "ownerDesc": "Manage households you own. Members with global admin role cannot be modified.",
     "ownerEmpty": "You are not the owner of any household.",
     "addMember": "Add member",
     "addMemberBtn": "Add",
@@ -1087,13 +1054,12 @@
     "addressOptionalPlaceholder": "Address (optional)",
     "saved": "Saved",
     "pushAdminSectionTitle": "Push notifications per user",
-    "pushAdminSectionDesc": "Disable push notifications for a user if it's causing problems (errors, spam, broken device...).",
     "pushAdminEnabled": "Push enabled",
-    "pushAdminDisabled": "Push disabled"
+    "pushAdminDisabled": "Push disabled",
+    "pushFailed": "Could not change it. Try again."
   },
   "cameraLog": {
     "title": "Camera failure log",
-    "subtitle": "Why the live view failed or recordings did not load. Only visible to you.",
     "back": "Cameras",
     "camera": "Camera",
     "allCameras": "All",
@@ -1117,7 +1083,6 @@
   },
   "streaming": {
     "title": "Streaming",
-    "subtitle": "Accumulate Twitch watch time for drop campaigns without sitting at the machine.",
     "state": "State",
     "loading": "Loading…",
     "minerUnreachable": "The service is not responding",
@@ -1136,7 +1101,7 @@
     "watchThis": "Watch this",
     "powerOn": "Running",
     "powerOff": "Stopped",
-    "autoHint": "Watches the first live channel in the list. It joins at a random time between the first and second hour of the broadcast and leaves between the fourth and fifth.",
+    "autoHint": "Joins between the first and second hour of the broadcast and leaves between the fourth and fifth.",
     "autoOn": "Armed",
     "autoOff": "Disarmed",
     "autoChannel": "Add channel",
@@ -1152,7 +1117,7 @@
     "errorForbidden": "Your session no longer has access to this section. Please sign in again.",
     "errorUnknown": "Something went wrong. Please try again.",
     "dismiss": "Dismiss",
-    "dropsHint": "Linked games are mined on their own, starting with the campaign that ends first. Tick a badge game to include it, or force one so it goes first.",
+    "dropsHint": "Tick a badge game to include it, or force one so it goes first.",
     "dropsSearch": "Search game",
     "dropsMinableOnly": "Only ones I can mine",
     "dropsMining": "Mining",
@@ -1186,8 +1151,7 @@
     "progressEmpty": "No active campaigns your account can earn. Link a game from the Drops tab.",
     "progressNothingYet": "No minutes on any campaign yet.",
     "progressNotStarted": "{count, plural, one {# campaign not started} other {# campaigns not started}}",
-    "channelsHint": "Live channels for the game being mined.",
-    "followHint": "When there is nothing left to mine, Avyra watches the channels in this list on its own, whatever they play. It does not claim bonus chests.",
+    "followHint": "Watched when there is nothing left to mine.",
     "viewerHeader": "Follow: watching {channel}",
     "autoSectionTitle": "Automatic",
     "dropsChannelLabel": "Mine drops on a specific channel",
@@ -1243,7 +1207,6 @@
   },
   "system": {
     "title": "System",
-    "subtitle": "Raspberry Pi health, its files and SSH access.",
     "loading": "Loading…",
     "loadError": "Could not load data: {reason}",
     "unavailable": "No data",
@@ -1355,7 +1318,6 @@
   },
   "printer": {
     "title": "Printer",
-    "subtitle": "Upload a file and it comes out of the home printer, wherever you are.",
     "defaultName": "HP DeskJet 2600",
     "loading": "Loading…",
     "notConfigured": "Printer not configured",
@@ -1427,7 +1389,6 @@
   },
   "shopping": {
     "title": "Shopping list",
-    "subtitle": "The same list as Alexa: what you add here, she hears, and what you tell her shows up here.",
     "loading": "Loading…",
     "notConfiguredHint": "HA_BASE_URL or HA_TOKEN is missing from the Raspberry Pi .env.",
     "noLists": "Alexa is not connected yet",
@@ -1446,7 +1407,7 @@
     "readOnly": "This list can only be viewed from here.",
     "reorder": "Reorder lists",
     "reorderTitle": "List order",
-    "reorderHint": "Drag or use the arrows. The first one opens by default.",
+    "reorderHint": "The first one is the one that opens.",
     "opensFirst": "Opens first",
     "moveUp": "Move up",
     "moveDown": "Move down",
@@ -1465,7 +1426,6 @@
   },
   "finance": {
     "title": "Finances",
-    "subtitle": "Debts, fixed payments and bank movements. Only you can see this.",
     "loading": "Loading…",
     "error": "Could not complete: {reason}",
     "tabs": {
@@ -1535,7 +1495,6 @@
       "balanceHint": "What you owe on the date below. Leave empty if unknown.",
       "balanceAsOf": "As of",
       "payment": "Monthly payment",
-      "paymentHint": "The part that pays down this debt.",
       "paymentDay": "Payment day",
       "rate": "Interest (nominal %)",
       "rateHint": "Empty: worked out from the end date.",
@@ -1584,8 +1543,7 @@
       "interest": "Interest",
       "principal": "Principal",
       "balanceAfter": "Outstanding",
-      "estimatedTag": "estimated",
-      "historyHint": "The interest/principal split uses the debt’s nominal rate, as in the bank’s amortisation table."
+      "estimatedTag": "estimated"
     },
     "fixed": {
       "title": "Fixed payments",
@@ -1607,7 +1565,6 @@
       "noMatch": "no bank text",
       "inactive": "inactive",
       "suggestions": "Repeating charges",
-      "suggestionsHint": "They show up several months in your bank and are not set up yet. Add them to keep track.",
       "seenMonths": "{count, plural, one {# month} other {in # months}}",
       "variable": "variable amount",
       "addThis": "Add"
@@ -1650,7 +1607,6 @@
   },
   "vault": {
     "title": "Vault",
-    "subtitle": "Your passwords, encrypted and hosted at home.",
     "open": "Open vault",
     "notConfigured": "The vault is not configured",
     "notConfiguredHint": "VAULT_PUBLIC_URL is missing from the Pi .env, or the vaultwarden service is missing from docker-compose.",
@@ -1688,7 +1644,6 @@
   },
   "cv": {
     "title": "Résumé",
-    "subtitle": "Paste a job posting and get a résumé tailored to it from your content bank.",
     "worker": {
       "not_configured": "The résumé generator is not set up on this server (CV_WORKER_URL is missing). You can edit the bank, but not generate.",
       "unreachable": "The résumé generator is not responding. Postings stay queued and run when it is back.",
@@ -1718,10 +1673,8 @@
         "es": "Spanish",
         "en": "English"
       },
-      "langAutoHint": "On automatic, the résumé uses the posting's language.",
       "letter": "Also prepare a cover letter",
-      "submit": "Generate résumé",
-      "submitHint": "It takes a couple of minutes. You get a notification when it is ready."
+      "submit": "Generate résumé"
     },
     "errors": {
       "not_configured": "The résumé generator is not set up on this server.",
@@ -1855,7 +1808,7 @@
         "noPostingText": "No letter: this posting has no text to start from.",
         "generate": "Generate letter",
         "title": "Cover letter",
-        "hint": "You can edit the text and rebuild it without calling the model again. **bold** is kept.",
+        "hint": "**bold** is kept.",
         "compile": "Rebuild letter",
         "regenerate": "Generate again",
         "regenerateConfirm": "Generate a new letter? Your edits will be lost."
@@ -1875,7 +1828,6 @@
       },
       "questions": {
         "title": "Selection process questions",
-        "hint": "Paste a question from the form or the recruiter. The answer comes from your bank and everything about this posting.",
         "label": "Question",
         "placeholder": "Which technologies do you prefer? Please list them briefly.",
         "ask": "Ask",
@@ -1898,7 +1850,6 @@
       "headline": "Headline",
       "summary": "Summary",
       "adaptedOption": "Adapted text",
-      "adaptedHint": "Your own text for this posting: write it under the same rule of inventing nothing.",
       "missingEs": "no Spanish translation",
       "experience": "Experience",
       "crossNote": "Include the note shared by the projects",
@@ -1912,8 +1863,7 @@
       "down": "Move down",
       "remove": "Remove",
       "render": "Rebuild résumé",
-      "reset": "Undo changes",
-      "renderHint": "Rebuilding replaces the current PDF. Every item is checked against the bank."
+      "reset": "Undo changes"
     }
   },
   "kiosk": {
@@ -2011,7 +1961,6 @@
   },
   "family": {
     "title": "Family",
-    "subtitle": "The household agenda, chores and notes",
     "tabs": {
       "agenda": "Agenda",
       "tasks": "Chores",
@@ -2121,7 +2070,6 @@
     },
     "settings": {
       "members": "People",
-      "membersHint": "Include children, even without an account.",
       "addMember": "Add person",
       "editMember": "Edit person",
       "noMembers": "Nobody yet.",
@@ -2178,7 +2126,6 @@
         "screenOn": "On",
         "screenOff": "Off",
         "away": "Away from home",
-        "awayHint": "The screen stays off until you turn this off.",
         "screen": "Screen",
         "override": {
           "auto": "Automatic",
@@ -2268,7 +2215,7 @@
       "week": "Week",
       "thisWeek": "This week",
       "lastWeek": "Last week",
-      "hint": "Tap a day to set its face. On the living room iPad only today can be marked; here, this week and the one before. Only green faces count towards the prize.",
+      "hint": "Only green faces count towards the prize.",
       "noChildren": "Challenges are for the children. First add a person as “Child”.",
       "empty": "No challenges yet.",
       "newChallenge": "New challenge",
@@ -2291,7 +2238,6 @@
       "goal": "Green faces per week",
       "goalHint": "Leave both fields empty to remove the prize.",
       "prize": "Prize",
-      "prizeHint": "The week starts on Monday and the count starts again.",
       "prizePlaceholder": "Friday film"
     }
   },
@@ -2300,7 +2246,6 @@
     "title": "{name}'s sections",
     "summaryAll": "All sections",
     "summarySome": "{count} of {total} sections",
-    "note": "Choose what this read-only user can open. Owners and admins always see everything, and this stops applying if you change their role.",
     "groupHome": "Home",
     "noneWarning": "With no sections they will only see the home page with the weather.",
     "errors": {

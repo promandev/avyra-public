@@ -51,7 +51,6 @@ export default async function LightsPage() {
     <div className="container py-10">
       <PageHeader
         title={t('title')}
-        subtitle={list.length === 0 ? t('addFirst') : t('deviceCount', { count: list.length })}
         action={canManage ? <AddLightButton /> : undefined}
       />
 

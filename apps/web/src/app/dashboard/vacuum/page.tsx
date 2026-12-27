@@ -99,7 +99,6 @@ export default async function VacuumPage() {
     <div className="container py-10">
       <PageHeader
         title={t('title')}
-        subtitle={list.length === 0 ? t('addFirst') : t('unitCount', { count: list.length })}
         action={canManage ? <AddVacuumButton /> : undefined}
       />
 

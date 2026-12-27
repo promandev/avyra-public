@@ -560,7 +560,7 @@ function DebtForm({
         <Field label={t('debts.balanceAsOf')}>
           <input type="date" required value={draft.balanceAsOf} onChange={set('balanceAsOf')} className={inputClass} />
         </Field>
-        <Field label={t('debts.payment')} hint={t('debts.paymentHint')}>
+        <Field label={t('debts.payment')}>
           <input required inputMode="decimal" value={draft.payment} onChange={set('payment')} className={inputClass} placeholder="0,00" />
         </Field>
         <Field label={t('debts.paymentDay')}>
@@ -970,7 +970,6 @@ function DebtDetailView({ id, today, onBack }: { id: string; today: string; onBa
             </tbody>
           </table>
         )}
-        <p className="px-2 pb-2 pt-3 text-xs text-muted-foreground">{t('debts.historyHint')}</p>
       </section>
 
       {debt.notes && <p className="whitespace-pre-line text-sm text-muted-foreground">{debt.notes}</p>}
@@ -1249,7 +1248,6 @@ function Fixed({ data, reload, notify }: { data: FinanceOverview; reload: () => 
       {data.suggestions.length > 0 && (
         <section className="glass rounded-2xl p-5">
           <h3 className="text-sm font-medium">{t('fixed.suggestions')}</h3>
-          <p className="mt-1 text-xs text-muted-foreground">{t('fixed.suggestionsHint')}</p>
           <ul className="mt-2 divide-y divide-border/40 text-sm">
             {data.suggestions.map((s) => (
               <li key={`${s.matchText}-${s.amountCents}`} className="flex items-center justify-between gap-3 py-2.5">

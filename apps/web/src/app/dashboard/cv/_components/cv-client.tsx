@@ -216,7 +216,6 @@ function GenerateTab({ hasBank, onGoBank }: { hasBank: boolean; onGoBank: () => 
               </button>
             ))}
           </div>
-          {lang === 'auto' && <p className="text-xs text-muted-foreground">{t('langAutoHint')}</p>}
         </fieldset>
 
         <label className="flex items-center gap-2.5 text-sm">
@@ -234,7 +233,6 @@ function GenerateTab({ hasBank, onGoBank }: { hasBank: boolean; onGoBank: () => 
           {sending ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
           {t('submit')}
         </button>
-        <p className="text-xs text-muted-foreground">{t('submitHint')}</p>
       </form>
 
       <BookmarkletCard />

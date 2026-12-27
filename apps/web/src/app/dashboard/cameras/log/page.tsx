@@ -81,7 +81,7 @@ export default async function CameraLogPage({
       >
         <ArrowLeft className="size-4" /> {t('back')}
       </Link>
-      <PageHeader title={t('title')} subtitle={t('subtitle')} />
+      <PageHeader title={t('title')} />
 
       {/* Filtros: GET puro, funciona sin JS y deja la URL compartible. */}
       <form className="glass mb-6 flex flex-wrap items-end gap-3 rounded-2xl p-4" method="get">

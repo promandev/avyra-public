@@ -331,11 +331,11 @@ export function VacuumScheduleModal({ vacuum, onClose }: { vacuum: VacuumInfo; o
             </div>
           </div>
 
-          <div className="border-t border-border px-5 py-3 shrink-0">
-            <p className="text-xs text-muted-foreground">
-              {vacuum.haEntityId ? t('scheduleHaInfo') : t('scheduleNoHaWarning')}
+          {!vacuum.haEntityId && (
+            <p className="shrink-0 border-t border-border px-5 py-3 text-xs text-muted-foreground">
+              {t('scheduleNoHaWarning')}
             </p>
-          </div>
+          )}
         </div>
       </div>
     </div>,

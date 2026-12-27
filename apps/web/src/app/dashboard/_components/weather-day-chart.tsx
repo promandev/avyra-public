@@ -550,8 +550,7 @@ export function WeatherDayChart({ points, currentTime, title, showNow = true, fl
         </div>
       </div>
 
-      <div className="mt-1 flex items-center justify-between gap-3 text-[10px]">
-        <span className="text-muted-foreground">{t('chart.hint')}</span>
+      <div className="mt-1 flex items-center justify-end gap-3 text-[10px]">
         {hasRain && (
           <span className="flex items-center gap-1 text-state-cool">
             <Umbrella className="size-2.5" />

@@ -75,10 +75,7 @@ export function Questions({ postingId }: { postingId: string }) {
 
   return (
     <section className="glass space-y-4 rounded-2xl p-5">
-      <div>
-        <h2 className="font-semibold">{t('title')}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{t('hint')}</p>
-      </div>
+      <h2 className="font-semibold">{t('title')}</h2>
 
       {questions && questions.length > 0 && (
         <ul className="space-y-3">

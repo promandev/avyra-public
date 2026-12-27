@@ -214,7 +214,7 @@ export default async function FamilyPage({
 
   return (
     <div className="container py-10">
-      <PageHeader title={t('title')} subtitle={t('subtitle')} />
+      <PageHeader title={t('title')} />
 
       <nav aria-label={t('title')} className="mb-4 flex flex-wrap gap-2">
         {TABS.map((x) => (

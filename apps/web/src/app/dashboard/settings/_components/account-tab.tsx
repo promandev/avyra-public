@@ -163,7 +163,7 @@ export function AccountTab({ currentUser, vapidPublicKey }: Props) {
         <div className="space-y-2">
           <h3 className="text-sm font-semibold">{t('pushTitle')}</h3>
           {vapidPublicKey ? (
-            <PushSubscriptionToggle vapidPublicKey={vapidPublicKey} showDiagnostics={currentUser.isAdmin} />
+            <PushSubscriptionToggle vapidPublicKey={vapidPublicKey} />
           ) : (
             <p className="text-sm text-destructive">
               {t('pushDisabledServer')}

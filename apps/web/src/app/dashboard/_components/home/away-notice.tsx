@@ -2,18 +2,19 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Luggage } from 'lucide-react';
+import { AlertTriangle, Luggage } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import type { AwayView } from '@/lib/away-mode-logic';
-import { AwayProblems, AwaySheet, useAwaySummary } from '../away-sheet';
+import { AwaySheet, useAwaySummary } from '../away-sheet';
 
 /** Mientras algo está pendiente, el servidor reintenta cada minuto: el aviso lo sigue. */
 const REFRESH_MS = 20_000;
 
 /**
  * Aviso de la portada de que «Fuera de casa» está puesto. Apagado no se pinta: se
- * activa y se configura desde la barra lateral. Un viewer sólo ve que está puesto.
+ * activa y se configura desde la barra lateral. Lo que falle se detalla en la hoja
+ * de ajustes: aquí sólo una señal. Un viewer sólo ve que está puesto.
  */
 export function AwayNotice({ view, canManage }: { view: AwayView; canManage: boolean }) {
   const t = useTranslations('dashboard.away');
@@ -45,17 +46,13 @@ export function AwayNotice({ view, canManage }: { view: AwayView; canManage: boo
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="-mr-2 min-h-11 shrink-0 rounded-xl px-2 text-sm font-medium text-primary transition hover:underline"
+            className="-mr-2 flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-2 text-sm font-medium text-primary transition hover:underline"
           >
+            {problems && <AlertTriangle className="size-4 text-destructive" aria-label={t('problems')} />}
             {t('manage')}
           </button>
         )}
       </div>
-      {problems && (
-        <div className="mt-3 border-t border-border/70 pt-3">
-          <AwayProblems view={view} />
-        </div>
-      )}
       {open && <AwaySheet view={view} onClose={() => setOpen(false)} />}
     </section>
   );

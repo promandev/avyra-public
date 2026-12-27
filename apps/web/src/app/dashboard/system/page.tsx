@@ -16,7 +16,7 @@ export default async function SystemPage() {
 
   return (
     <div className="container py-10">
-      <PageHeader title={t('title')} subtitle={t('subtitle')} />
+      <PageHeader title={t('title')} />
 
       <SystemClient filesRoot={panelRoot()} />
     </div>

@@ -6,8 +6,8 @@
     "saveChanges": "Guardar cambios",
     "cancel": "Cancelar",
     "delete": "Eliminar",
-    "pushOn": "Avisos activados · pulsa para silenciar",
-    "pushOff": "Avisos silenciados · pulsa para activar",
+    "pushOn": "Avisos activados",
+    "pushOff": "Avisos silenciados",
     "edit": "Editar",
     "close": "Cerrar",
     "name": "Nombre",
@@ -158,7 +158,6 @@
     "away": {
       "title": "Fuera de casa",
       "titleOn": "Estás fuera de casa",
-      "off": "Prepara la casa para una ausencia.",
       "on": "Activado.",
       "restoring": "Devolviendo la casa a como estaba…",
       "turnOn": "Activar",
@@ -168,8 +167,8 @@
       "summaryHeating": "Calefacción a {degrees} °C",
       "summaryHeatingOff": "Calefacción apagada",
       "summaryLights": "Luces sobre las {start}–{end}",
-      "cameraOffline": "{name} no responde. Comprueba que está enchufada.",
-      "pending": "Pendiente: {what}. Se reintenta solo.",
+      "cameraOffline": "{name} no responde. Enchúfala.",
+      "pending": "Pendiente: {what}.",
       "part_heating": "calefacción",
       "part_schedules": "programaciones de calefacción",
       "part_lights": "luz",
@@ -177,17 +176,17 @@
       "heating": "Calefacción",
       "heatingHold": "Temperatura fija",
       "heatingOff": "Apagada",
-      "heatingHint": "Las programaciones se pausan y se reanudan al volver.",
       "colder": "Bajar medio grado",
       "warmer": "Subir medio grado",
       "lights": "Luces de noche",
       "lightsOn": "Encender",
       "lightsOff": "Apagar",
-      "lightsHint": "Cada día se encienden hasta {minutes} min antes y se apagan hasta {minutes} min después, al azar.",
+      "lightsHint": "Hasta {minutes} min de variación al azar.",
       "sameTimes": "Las dos horas no pueden ser iguales.",
-      "startAlso": "También se apaga la pantalla familiar y se comprueba que las cámaras responden. Si las tienes desenchufadas, enchúfalas antes de salir.",
+      "startAlso": "También se apaga la pantalla familiar. Deja las cámaras enchufadas.",
       "working": "Aplicando…",
-      "failed": "No se ha podido guardar. Inténtalo de nuevo."
+      "failed": "No se ha podido guardar. Inténtalo de nuevo.",
+      "problems": "Hay algo pendiente"
     },
     "tiles": {
       "climate": "Clima",
@@ -261,14 +260,12 @@
     "chart": {
       "rain": "lluvia",
       "rainWithMm": "lluvia · {mm} mm",
-      "hint": "Toca o pasa el cursor por el gráfico para ver cada hora",
       "keyboardHint": "Usa las flechas para recorrer las horas.",
       "describe": "{time}: {condition}, {temp}°, {prob} % de probabilidad de lluvia.",
       "describeMm": "Se esperan {mm} mm."
     },
     "section": {
       "title": "Tiempo",
-      "subtitle": "La previsión para la dirección de tu hogar.",
       "highLow": "Máx. {max}° · Mín. {min}°",
       "feelsLikeShort": "Sensación {value}°",
       "source": "{location} · Open-Meteo, RainViewer",
@@ -486,7 +483,6 @@
   },
   "cameras": {
     "title": "Cámaras",
-    "addFirst": "Añade tu primera cámara con el botón de la derecha.",
     "connectedCount": "{count, plural, one {# cámara conectada} other {# cámaras conectadas}}",
     "noConnected": "Aún no hay cámaras conectadas",
     "addInstructions": "Pulsa <b>Añadir cámara</b> e introduce la IP de tu cámara yi-hack. La URL de snapshot suele ser",
@@ -626,9 +622,7 @@
     "detectionFailed": "No se ha podido completar. Inténtalo de nuevo.",
     "detectionSound": "Detección de ruido",
     "detectionSoundThreshold": "Umbral de ruido",
-    "detectionSoundHint": "Con un umbral más bajo, la cámara salta con ruidos más flojos.",
     "detectionMotion": "Sensibilidad al movimiento",
-    "detectionMotionHint": "Con más sensibilidad, basta un movimiento más pequeño.",
     "detectionLevel_low": "Baja",
     "detectionLevel_medium": "Media",
     "detectionLevel_high": "Alta",
@@ -643,8 +637,6 @@
   },
   "lights": {
     "title": "Luces",
-    "addFirst": "Añade tu primer enchufe o bombilla inteligente.",
-    "deviceCount": "{count, plural, one {# dispositivo configurado} other {# dispositivos configurados}}",
     "noDevices": "Aún no hay enchufes ni luces configurados.",
     "addHint": "Pulsa «Añadir luz» para empezar.",
     "addLight": "Añadir luz",
@@ -668,12 +660,10 @@
     "tapoHelp": "Permite encender/apagar sin necesidad de Home Assistant."
   },
   "heating": {
-    "awayHold": "«Fuera de casa» mantiene la calefacción a {degrees} °C y pausa las programaciones. Si la cambias aquí, volverá a ese valor.",
-    "awayOff": "«Fuera de casa» mantiene la calefacción apagada y pausa las programaciones. Si la enciendes aquí, se volverá a apagar.",
+    "awayHold": "«Fuera de casa» la mantiene a {degrees} °C.",
+    "awayOff": "«Fuera de casa» la mantiene apagada.",
     "awayLink": "Cambiar ajustes",
     "title": "Calefacción",
-    "addFirst": "Añade tu primer termostato inteligente.",
-    "deviceCount": "{count, plural, one {# termostato configurado} other {# termostatos configurados}}",
     "noDevices": "Aún no hay termostatos configurados.",
     "addHint": "Pulsa «Añadir termostato» para empezar.",
     "addThermostat": "Añadir termostato",
@@ -700,7 +690,6 @@
     "scheduleModeHeat": "Calor",
     "scheduleModeOff": "Apagar",
     "scheduleNoHa": "Sin HA",
-    "scheduleHaInfo": "Las programaciones se sincronizan automáticamente con Home Assistant.",
     "scheduleNoHaWarning": "Sin entidad HA configurada. Las programaciones se guardan localmente pero no se activarán automáticamente.",
     "schedulePresetWeekdays": "L-V",
     "schedulePresetWeekend": "S-D",
@@ -730,8 +719,6 @@
   },
   "ac": {
     "title": "Aire acondicionado",
-    "addFirst": "Añade tu primera unidad de aire acondicionado.",
-    "unitCount": "{count, plural, one {# unidad configurada} other {# unidades configuradas}}",
     "noDevices": "Aún no hay unidades de aire configuradas.",
     "addHint": "Pulsa «Añadir aire» para empezar.",
     "addAc": "Añadir aire",
@@ -769,7 +756,6 @@
     "scheduleMode_off": "Apagar",
     "scheduleModeOff": "Apagar",
     "scheduleNoHa": "Sin HA",
-    "scheduleHaInfo": "Las programaciones se sincronizan automáticamente con Home Assistant.",
     "scheduleNoHaWarning": "Sin entidad HA configurada. Las programaciones se guardan localmente pero no se activarán automáticamente.",
     "schedulePresetWeekdays": "L-V",
     "schedulePresetWeekend": "S-D",
@@ -792,8 +778,6 @@
   },
   "vacuum": {
     "title": "Robot aspirador",
-    "addFirst": "Añade tu primer robot aspirador.",
-    "unitCount": "{count, plural, one {# robot configurado} other {# robots configurados}}",
     "noDevices": "Aún no hay robots aspiradores configurados.",
     "addHint": "Pulsa «Añadir robot» para empezar.",
     "addVacuum": "Añadir robot",
@@ -870,7 +854,6 @@
     "scheduleEnd": "Vuelve a casa",
     "scheduleEndToggle": "Volver a casa al acabar la franja",
     "scheduleNoHa": "Sin HA",
-    "scheduleHaInfo": "Las programaciones se sincronizan automáticamente con Home Assistant.",
     "scheduleNoHaWarning": "Sin entidad HA configurada. Las programaciones se guardan localmente pero no se activarán automáticamente.",
     "schedulePresetWeekdays": "L-V",
     "schedulePresetWeekend": "S-D",
@@ -894,8 +877,6 @@
   },
   "litter": {
     "title": "Arenero",
-    "addFirst": "Añade tu arenero automático con el botón de la derecha.",
-    "unitCount": "{count, plural, one {# arenero} other {# areneros}}",
     "noDevices": "Todavía no hay ningún arenero.",
     "addHint": "Vincúlalo primero en Home Assistant y añádelo aquí con sus entidades.",
     "addLitter": "Añadir arenero",
@@ -946,7 +927,7 @@
     "catInvalid": "Pon un nombre y un peso entre 0,5 y 20 kg.",
     "cats": "Gatos",
     "catsTitle": "Gatos de casa",
-    "catsHint": "Cada visita se asigna al gato con el peso más parecido. Si la báscula falla, ajusta aquí el peso de referencia.",
+    "catsHint": "Cada visita se asigna al gato con el peso más parecido.",
     "noCats": "Todavía no hay gatos.",
     "catName": "Nombre",
     "catWeight": "Peso de referencia",
@@ -1013,28 +994,16 @@
     "pushBlocked": "Has bloqueado las notificaciones en este dispositivo. Para activarlas, ve a los ajustes de tu navegador y permite las notificaciones para este sitio.",
     "pushActive": "Notificaciones activas en este dispositivo",
     "pushInactive": "Notificaciones desactivadas",
-    "pushActiveDesc": "Recibirás los avisos de la casa en este dispositivo.",
-    "pushInactiveDesc": "Actívalas para recibir los avisos de la casa en tiempo real.",
     "pushEnable": "Activar",
     "pushDisable": "Desactivar",
-    "pushDiagTitle": "Diagnóstico push",
-    "pushDiagPermission": "Permiso: {permission}",
-    "pushDiagEmpty": "Sin eventos de diagnóstico todavía.",
-    "pushCategoriesDesc": "Elige de qué te avisa la casa. Sólo cuentan para tu cuenta.",
     "pushCategory_cameras": "Cámaras",
-    "pushCategoryHint_cameras": "Movimiento, sonido, personas y mascotas.",
     "pushCategory_lights": "Luz",
-    "pushCategoryHint_lights": "Luces que se encienden o apagan sin usar la app.",
     "pushCategory_heating": "Calefacción",
-    "pushCategoryHint_heating": "Encendido, apagado y cambios de consigna.",
     "pushCategory_ac": "Aire acondicionado",
-    "pushCategoryHint_ac": "Encendido, apagado y cambios de consigna.",
     "pushCategory_vacuum": "Aspiradora",
-    "pushCategoryHint_vacuum": "Inicio y fin de limpieza, y errores del robot.",
     "pushCategory_litter": "Arenero",
     "pushCategoryHint_litter": "Resumen del día anterior a las 10:00 y errores del arenero.",
     "pushCategory_printer": "Impresora",
-    "pushCategoryHint_printer": "Trabajos terminados, falta de papel y atascos.",
     "pushCategory_family": "Familia",
     "pushCategoryHint_family": "Resumen de la agenda de mañana a las 20:00 y recordatorios de eventos.",
     "pushBlockedByAdmin": "Un administrador ha desactivado las notificaciones push para tu cuenta.",
@@ -1059,7 +1028,6 @@
     "addressLabel": "Dirección / Localidad",
     "addressForWeather": "(para el tiempo)",
     "addressPlaceholder": "Ej: Madrid, o Calle Mayor 15, Madrid",
-    "addressHint": "Se usa para obtener la previsión meteorológica del hogar.",
     "confirmLeave": "¿Abandonar?",
     "confirmBtn": "Confirmar",
     "leaveHousehold": "Abandonar hogar",
@@ -1071,7 +1039,6 @@
     "householdNamePlaceholder": "Mi hogar",
     "createHouseholdBtn": "Crear hogar",
     "noHouseholds": "No eres miembro de ningún hogar todavía.",
-    "ownerDesc": "Gestión de los hogares en los que eres propietario. Los miembros con rol administrador global no pueden ser modificados.",
     "ownerEmpty": "No eres propietario de ningún hogar.",
     "addMember": "Añadir miembro",
     "addMemberBtn": "Añadir",
@@ -1087,13 +1054,12 @@
     "addressOptionalPlaceholder": "Dirección (opcional)",
     "saved": "Guardado",
     "pushAdminSectionTitle": "Notificaciones push por usuario",
-    "pushAdminSectionDesc": "Desactiva las notificaciones push de un usuario si está dando problemas (errores, spam, dispositivo roto...).",
     "pushAdminEnabled": "Push activo",
-    "pushAdminDisabled": "Push desactivado"
+    "pushAdminDisabled": "Push desactivado",
+    "pushFailed": "No se ha podido cambiar. Inténtalo de nuevo."
   },
   "cameraLog": {
     "title": "Registro de fallos de cámaras",
-    "subtitle": "Por qué no se vio el directo o no cargaron las grabaciones. Solo visible para ti.",
     "back": "Cámaras",
     "camera": "Cámara",
     "allCameras": "Todas",
@@ -1117,7 +1083,6 @@
   },
   "streaming": {
     "title": "Streaming",
-    "subtitle": "Acumula tiempo de visionado en Twitch para las campañas de drops sin tener el equipo delante.",
     "state": "Estado",
     "loading": "Cargando…",
     "minerUnreachable": "El servicio no responde",
@@ -1136,7 +1101,7 @@
     "watchThis": "Ver este",
     "powerOn": "En marcha",
     "powerOff": "Parado",
-    "autoHint": "Ve al primer canal de la lista que esté en directo. Entra en un momento al azar entre la primera y la segunda hora de su emisión y sale entre la cuarta y la quinta.",
+    "autoHint": "Entra entre la primera y la segunda hora del directo y sale entre la cuarta y la quinta.",
     "autoOn": "Armado",
     "autoOff": "Desarmado",
     "autoChannel": "Añadir canal",
@@ -1152,7 +1117,7 @@
     "errorForbidden": "Tu sesión ya no tiene permiso para esta sección. Vuelve a entrar.",
     "errorUnknown": "Algo ha fallado. Inténtalo otra vez.",
     "dismiss": "Cerrar aviso",
-    "dropsHint": "Los juegos vinculados se minan solos, empezando por la campaña que antes caduca. Marca un juego de insignias para incluirlo, o fuerza uno para que vaya el primero.",
+    "dropsHint": "Marca un juego de insignias para incluirlo o fuerza uno para que vaya el primero.",
     "dropsSearch": "Buscar juego",
     "dropsMinableOnly": "Solo los que puedo minar",
     "dropsMining": "Minando",
@@ -1186,8 +1151,7 @@
     "progressEmpty": "No hay campañas activas que tu cuenta pueda ganar. Vincula un juego desde la pestaña Drops.",
     "progressNothingYet": "Todavía no llevas minutos en ninguna campaña.",
     "progressNotStarted": "{count, plural, one {# campaña sin empezar} other {# campañas sin empezar}}",
-    "channelsHint": "Canales en directo del juego que se está minando.",
-    "followHint": "Cuando no queda nada que minar, Avyra ve por su cuenta a los canales de esta lista, jueguen a lo que jueguen. No reclama los cofres de bonificación.",
+    "followHint": "Se ven cuando no queda nada que minar.",
     "viewerHeader": "Seguimiento: viendo a {channel}",
     "autoSectionTitle": "Automático",
     "dropsChannelLabel": "Minar drops de un canal concreto",
@@ -1243,7 +1207,6 @@
   },
   "system": {
     "title": "Sistema",
-    "subtitle": "Estado de la Raspberry, sus archivos y los accesos por SSH.",
     "loading": "Cargando…",
     "loadError": "No se pudieron cargar los datos: {reason}",
     "unavailable": "Sin datos",
@@ -1355,7 +1318,6 @@
   },
   "printer": {
     "title": "Impresora",
-    "subtitle": "Sube un archivo y sale por la impresora de casa, estés donde estés.",
     "defaultName": "HP DeskJet 2600",
     "loading": "Cargando…",
     "notConfigured": "Impresora no configurada",
@@ -1427,7 +1389,6 @@
   },
   "shopping": {
     "title": "Lista de la compra",
-    "subtitle": "La misma lista que Alexa: lo que añadas aquí lo oye ella, y lo que le digas aparece aquí.",
     "loading": "Cargando…",
     "notConfiguredHint": "Falta HA_BASE_URL o HA_TOKEN en el .env de la Raspberry.",
     "noLists": "Alexa aún no está conectada",
@@ -1446,7 +1407,7 @@
     "readOnly": "Esta lista sólo se puede consultar desde aquí.",
     "reorder": "Ordenar listas",
     "reorderTitle": "Orden de las listas",
-    "reorderHint": "Arrastra o usa las flechas. La primera es la que se abre al entrar.",
+    "reorderHint": "La primera es la que se abre al entrar.",
     "opensFirst": "Se abre primero",
     "moveUp": "Subir",
     "moveDown": "Bajar",
@@ -1465,7 +1426,6 @@
   },
   "finance": {
     "title": "Finanzas",
-    "subtitle": "Deudas, pagos fijos y movimientos del banco. Sólo lo ves tú.",
     "loading": "Cargando…",
     "error": "No se pudo completar: {reason}",
     "tabs": {
@@ -1535,7 +1495,6 @@
       "balanceHint": "Lo que debes a la fecha de abajo. Déjalo vacío si no lo sabes.",
       "balanceAsOf": "A fecha de",
       "payment": "Cuota mensual",
-      "paymentHint": "La parte que reduce esta deuda.",
       "paymentDay": "Día de cobro",
       "rate": "Interés (TIN %)",
       "rateHint": "Vacío: se calcula a partir de la fecha de fin.",
@@ -1584,8 +1543,7 @@
       "interest": "Intereses",
       "principal": "Capital",
       "balanceAfter": "Pendiente",
-      "estimatedTag": "estimado",
-      "historyHint": "El reparto entre intereses y capital se calcula con el TIN de la deuda, igual que en el cuadro de amortización del banco."
+      "estimatedTag": "estimado"
     },
     "fixed": {
       "title": "Pagos fijos",
@@ -1607,7 +1565,6 @@
       "noMatch": "sin texto del banco",
       "inactive": "inactivo",
       "suggestions": "Cargos que se repiten",
-      "suggestionsHint": "Aparecen varios meses en tu banco y no están dados de alta. Añádelos para tenerlos controlados.",
       "seenMonths": "{count, plural, one {# mes} other {en # meses}}",
       "variable": "importe variable",
       "addThis": "Añadir"
@@ -1650,7 +1607,6 @@
   },
   "vault": {
     "title": "Bóveda",
-    "subtitle": "Tus contraseñas, cifradas y alojadas en casa.",
     "open": "Abrir bóveda",
     "notConfigured": "La bóveda no está configurada",
     "notConfiguredHint": "Falta VAULT_PUBLIC_URL en el .env de la Pi o el servicio vaultwarden en docker-compose.",
@@ -1688,7 +1644,6 @@
   },
   "cv": {
     "title": "Currículum",
-    "subtitle": "Pega una oferta y te preparo un CV a medida con tu banco de contenido.",
     "worker": {
       "not_configured": "El generador de CV no está configurado en este servidor (falta CV_WORKER_URL). Puedes editar el banco, pero no generar.",
       "unreachable": "El generador de CV no responde. Las ofertas se quedan en cola y se procesan cuando vuelva.",
@@ -1718,10 +1673,8 @@
         "es": "Español",
         "en": "Inglés"
       },
-      "langAutoHint": "En automático, el CV sale en el idioma de la oferta.",
       "letter": "Preparar también una carta de presentación",
-      "submit": "Generar CV",
-      "submitHint": "Tarda un par de minutos. Te aviso con una notificación cuando esté listo."
+      "submit": "Generar CV"
     },
     "errors": {
       "not_configured": "El generador de CV no está configurado en este servidor.",
@@ -1855,7 +1808,7 @@
         "noPostingText": "Sin carta: esta oferta no tiene texto del que partir.",
         "generate": "Generar carta",
         "title": "Carta de presentación",
-        "hint": "Puedes retocar el texto y recompilar sin volver a llamar al modelo. **negrita** se respeta.",
+        "hint": "**negrita** se respeta.",
         "compile": "Recompilar carta",
         "regenerate": "Volver a generar",
         "regenerateConfirm": "¿Generar una carta nueva? Se perderán tus retoques."
@@ -1875,7 +1828,6 @@
       },
       "questions": {
         "title": "Preguntas del proceso",
-        "hint": "Pega una pregunta del formulario o del reclutador. La respuesta sale de tu banco y de todo lo de esta oferta.",
         "label": "Pregunta",
         "placeholder": "Which technologies do you prefer? Please list them briefly.",
         "ask": "Preguntar",
@@ -1898,7 +1850,6 @@
       "headline": "Titular",
       "summary": "Resumen",
       "adaptedOption": "Texto adaptado",
-      "adaptedHint": "Texto propio para esta oferta: escríbelo con la misma regla de no inventar nada.",
       "missingEs": "sin traducción al español",
       "experience": "Experiencia",
       "crossNote": "Incluir la nota común a los proyectos",
@@ -1912,8 +1863,7 @@
       "down": "Bajar",
       "remove": "Quitar",
       "render": "Recompilar CV",
-      "reset": "Deshacer cambios",
-      "renderHint": "Recompilar sustituye el PDF actual. Se comprueba que todo exista en el banco."
+      "reset": "Deshacer cambios"
     }
   },
   "kiosk": {
@@ -2011,7 +1961,6 @@
   },
   "family": {
     "title": "Familia",
-    "subtitle": "La agenda, las tareas y las notas de casa",
     "tabs": {
       "agenda": "Agenda",
       "tasks": "Tareas",
@@ -2121,7 +2070,6 @@
     },
     "settings": {
       "members": "Personas",
-      "membersHint": "Incluye a los niños, aunque no tengan cuenta.",
       "addMember": "Añadir persona",
       "editMember": "Editar persona",
       "noMembers": "Todavía no hay nadie.",
@@ -2178,7 +2126,6 @@
         "screenOn": "Encendida",
         "screenOff": "Apagada",
         "away": "Fuera de casa",
-        "awayHint": "La pantalla se queda apagada hasta que lo desactives.",
         "screen": "Pantalla",
         "override": {
           "auto": "Automática",
@@ -2268,7 +2215,7 @@
       "week": "Semana",
       "thisWeek": "Esta semana",
       "lastWeek": "La semana pasada",
-      "hint": "Toca un día para poner su carita. En el iPad del salón solo se puede marcar el día de hoy; aquí, esta semana y la anterior. Solo las caritas verdes suman para el premio.",
+      "hint": "Solo las caritas verdes suman para el premio.",
       "noChildren": "Los retos son para los niños. Añade primero a una persona como «Niño o niña».",
       "empty": "Todavía no hay retos.",
       "newChallenge": "Nuevo reto",
@@ -2291,7 +2238,6 @@
       "goal": "Caritas verdes a la semana",
       "goalHint": "Deja las dos casillas vacías para quitar el premio.",
       "prize": "Premio",
-      "prizeHint": "La semana empieza el lunes y la cuenta vuelve a cero.",
       "prizePlaceholder": "Peli del viernes"
     }
   },
@@ -2300,7 +2246,6 @@
     "title": "Secciones de {name}",
     "summaryAll": "Todas las secciones",
     "summarySome": "{count} de {total} secciones",
-    "note": "Elige qué puede abrir este usuario de solo lectura. Propietarios y administradores ven siempre todas, y si cambias su rol esto deja de aplicarse.",
     "groupHome": "Hogar",
     "noneWarning": "Sin ninguna sección solo verá la portada con el tiempo.",
     "errors": {

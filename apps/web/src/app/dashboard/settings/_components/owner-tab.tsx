@@ -407,9 +407,6 @@ export function OwnerTab({ ownerHouseholds, currentUserId, allUsers }: Props) {
   const t = useTranslations('account');
   return (
     <div className="space-y-4">
-      <p className="text-sm text-foreground/70">
-        {t('ownerDesc')}
-      </p>
       {ownerHouseholds.length === 0 ? (
         <p className="text-sm text-foreground/70 italic">{t('ownerEmpty')}</p>
       ) : (

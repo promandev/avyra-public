@@ -378,14 +378,14 @@ export function ScheduleModal({
           <div className="border-t border-border px-5 py-3 shrink-0 space-y-2">
             {clearNote && <p className="text-xs text-foreground/80">{clearNote}</p>}
             <div className="flex items-start justify-between gap-3">
-              <p className="text-xs text-muted-foreground">
-                {thermostat.haEntityId ? t('scheduleHaInfo') : t('scheduleNoHaWarning')}
-              </p>
+              {!thermostat.haEntityId && (
+                <p className="text-xs text-muted-foreground">{t('scheduleNoHaWarning')}</p>
+              )}
               <button
                 type="button"
                 disabled={isPending}
                 onClick={handleClearAll}
-                className="shrink-0 rounded-md px-2 py-1 text-xs text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+                className="ml-auto shrink-0 rounded-md px-2 py-1 text-xs text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
                 title={t('clearAllHint')}
               >
                 {t('clearAll')}

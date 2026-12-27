@@ -13,6 +13,7 @@ import {
   thermostatSchedules,
 } from '@pradomotica/db';
 import {
+  awayEvents,
   convergeAway,
   emptyProgress,
   emptySnapshot,
@@ -33,6 +34,7 @@ import { TABLET_CAMERA_MODEL } from './camera-access';
 import { cameraHttpBase } from './camera-detection';
 import { ensureCameraOn } from './camera-power';
 import { decrypt } from './crypto';
+import { logEvent } from './event-log';
 import { suppressDeviceAlerts } from './device-alerts';
 import { callHaService, getEntityState, getRawEntityState, listHaAutomations, listHaAutomationsTargeting } from './ha';
 import { holdKiosksAway, releaseKiosksAway } from './kiosk-control';
@@ -199,7 +201,14 @@ async function converge(householdId: string): Promise<void> {
   };
   let mine = memory.get(householdId);
   if (!mine) memory.set(householdId, (mine = newAwayMemory()));
-  await convergeAway(state, buildDeps(householdId), mine);
+  const before = structuredClone(state);
+  try {
+    await convergeAway(state, buildDeps(householdId), mine);
+  } finally {
+    for (const { type, detail } of awayEvents(before, state)) {
+      logEvent(`away.${type}`, { target: householdId, metadata: detail });
+    }
+  }
 }
 
 /** Pasada de cada minuto. Con el modo apagado sólo cuesta una consulta. */
@@ -221,6 +230,7 @@ const ACTION_WAIT_MS = 40_000;
 async function change(
   householdId: string,
   userId: string,
+  event: 'on' | 'off' | 'settings',
   update: (row: Row | null) => Partial<typeof awayMode.$inferInsert>,
 ): Promise<void> {
   const work = exclusive(householdId, async () => {
@@ -229,6 +239,11 @@ async function change(
       .insert(awayMode)
       .values({ householdId, ...values })
       .onConflictDoUpdate({ target: awayMode.householdId, set: values });
+    logEvent(`away.${event}`, {
+      userId,
+      target: householdId,
+      metadata: values.settings ? { settings: values.settings } : undefined,
+    });
     // Un cambio pedido a mano se intenta ya, sin esperas de fallos anteriores.
     memory.delete(householdId);
     await converge(householdId).catch((err) =>
@@ -241,7 +256,7 @@ async function change(
 }
 
 export async function startAway(householdId: string, userId: string, settings: AwaySettings): Promise<void> {
-  await change(householdId, userId, (row) =>
+  await change(householdId, userId, 'on', (row) =>
     row?.status === 'on'
       ? { settings }
       : // La foto de una vuelta a medias se conserva: es la de verdad.
@@ -250,13 +265,13 @@ export async function startAway(householdId: string, userId: string, settings: A
 }
 
 export async function endAway(householdId: string, userId: string): Promise<void> {
-  await change(householdId, userId, (row) =>
+  await change(householdId, userId, 'off', (row) =>
     row?.status === 'on' ? { status: 'restoring', progress: emptyProgress() } : {},
   );
 }
 
 export async function saveAwaySettings(householdId: string, userId: string, settings: AwaySettings): Promise<void> {
-  await change(householdId, userId, () => ({ settings }));
+  await change(householdId, userId, 'settings', () => ({ settings }));
 }
 
 /** Una lectura por petición: la comparten la barra lateral y la portada. */

@@ -995,8 +995,7 @@ export function StreamingClient({ configured }: { configured: boolean }) {
         {/* ── Canales del juego en curso ───────────────────────────────────── */}
         {tab === 'channels' && (
           <>
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm text-muted-foreground">{t('channelsHint')}</p>
+            <div className="mb-3 flex flex-wrap items-center justify-end gap-3">
               <button
                 type="button"
                 onClick={() =>

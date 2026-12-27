@@ -160,7 +160,7 @@ export function ChallengesView({
           <Field label={t('challenges.goal')} hint={t('challenges.goalHint')}>
             <input type="number" name="goal" min={1} max={GOAL_MAX} inputMode="numeric" defaultValue={reward.reward?.goal ?? ''} className={inputClass} />
           </Field>
-          <Field label={t('challenges.prize')} hint={t('challenges.prizeHint')}>
+          <Field label={t('challenges.prize')}>
             <input name="prize" maxLength={PRIZE_MAX} defaultValue={reward.reward?.prize ?? ''} placeholder={t('challenges.prizePlaceholder')} className={inputClass} />
           </Field>
         </FormSheet>

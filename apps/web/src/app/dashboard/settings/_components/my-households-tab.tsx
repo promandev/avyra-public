@@ -163,9 +163,6 @@ function HouseholdCard({
                   placeholder={t('addressPlaceholder')}
                   className={inputCls}
                 />
-                <p className="text-[11px] text-foreground/60">
-                  {t('addressHint')}
-                </p>
               </div>
               {updateState.error && (
                 <p className="text-sm text-destructive">{updateState.error}</p>
@@ -305,9 +302,6 @@ function CreateHouseholdForm() {
             placeholder={t('addressPlaceholder')}
             className={inputCls}
           />
-          <p className="text-[11px] text-foreground/60">
-            {t('addressHint')}
-          </p>
         </div>
         {state.error && (
           <p className="text-sm text-destructive">{state.error}</p>

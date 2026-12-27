@@ -156,7 +156,7 @@ export function KioskControlPanel({ id, view }: { id: string; view: KioskControl
           )}
 
           <div>
-            <Switch label={t('away')} hint={t('awayHint')} checked={control.away} disabled={pending} onChange={(away) => set({ away })} />
+            <Switch label={t('away')} checked={control.away} disabled={pending} onChange={(away) => set({ away })} />
           </div>
 
           <div>

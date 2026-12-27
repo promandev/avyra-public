@@ -45,7 +45,6 @@ export function PushCategoryToggles({ prefs }: Props) {
 
   return (
     <div className="space-y-2">
-      <p className="text-xs text-foreground/70">{t('pushCategoriesDesc')}</p>
       <ul className="divide-y divide-border rounded-md border border-border">
         {PUSH_CATEGORIES.map((category) => {
           const Icon = ICONS[category];
@@ -55,7 +54,9 @@ export function PushCategoryToggles({ prefs }: Props) {
               <Icon className="size-4 shrink-0 text-muted-foreground" />
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium">{t(`pushCategory_${category}`)}</p>
-                <p className="text-xs text-foreground/70">{t(`pushCategoryHint_${category}`)}</p>
+                {(category === 'litter' || category === 'family') && (
+                  <p className="text-xs text-foreground/70">{t(`pushCategoryHint_${category}`)}</p>
+                )}
               </div>
               <button
                 type="button"

@@ -42,7 +42,7 @@ export default async function VaultPage() {
   if (!isVaultConfigured() || !publicUrl) {
     return (
       <div className="container py-10">
-        <PageHeader title={t('title')} subtitle={t('subtitle')} />
+        <PageHeader title={t('title')} />
         <div className="glass flex flex-col items-center gap-4 rounded-2xl px-6 py-16 text-center animate-scale-in">
           <Vault className="size-10 text-muted-foreground" />
           <p className="font-medium">{t('notConfigured')}</p>
@@ -59,7 +59,6 @@ export default async function VaultPage() {
     <div className="container py-10">
       <PageHeader
         title={t('title')}
-        subtitle={t('subtitle')}
         action={
           <a
             href={publicUrl}

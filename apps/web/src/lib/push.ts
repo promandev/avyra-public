@@ -4,6 +4,7 @@ import { and, eq } from 'drizzle-orm';
 
 import { getDb, devicePushPrefs, pushSubscriptions, users } from '@pradomotica/db';
 import { env } from './env';
+import { logEvent } from './event-log';
 import { devicePushDefault, type PushCategory } from './push-categories';
 import { receivesHouseholdPush } from './household-sections';
 import { SUPER_ADMIN_EMAIL } from './super-admin-email';
@@ -120,6 +121,17 @@ export async function sendPushToUser(
       ),
     ),
   );
+
+  const errors = results.flatMap((r) =>
+    r.status === 'rejected'
+      ? [(r.reason as { statusCode?: number })?.statusCode ?? String((r.reason as Error)?.message ?? r.reason).slice(0, 200)]
+      : [],
+  );
+  logEvent(errors.length > 0 ? 'push.failed' : 'push.sent', {
+    userId,
+    target: payload.tag ?? category ?? null,
+    metadata: { title: payload.title, category, devices: subs.length, ...(errors.length > 0 && { errors }) },
+  });
 
   // Limpia suscripciones que ya no son válidas (410 Gone, 404).
   const stale: string[] = [];

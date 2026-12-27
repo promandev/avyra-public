@@ -97,7 +97,6 @@ export default async function AcPage() {
     <div className="container py-10">
       <PageHeader
         title={t('title')}
-        subtitle={list.length === 0 ? t('addFirst') : t('unitCount', { count: list.length })}
         action={canManage ? <AddAcButton /> : undefined}
       />
 
