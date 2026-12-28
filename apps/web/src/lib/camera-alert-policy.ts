@@ -15,9 +15,10 @@
  *                  avisa como si esto no hubiera pasado.
  *  - Como mucho un aviso de cada tipo por episodio.
  *
- * Un episodio es la cadena de detecciones de la misma cámara separadas como
- * mucho EPISODE_GAP_MS entre sí, contando hacia atrás desde la actual: un gato
- * que pasea diez minutos genera clips seguidos, y todos son del mismo gato.
+ * Un episodio es la cadena de detecciones de la misma cámara con una pausa de
+ * como mucho EPISODE_GAP_MS entre el final de una y el principio de la siguiente,
+ * contando hacia atrás desde la actual: un gato que pasea diez minutos genera
+ * clips seguidos, y todos son del mismo gato.
  */
 
 export type CameraDetectionType = 'motion' | 'sound' | 'human' | 'animal';
@@ -34,6 +35,8 @@ export interface PastDetection {
   /** Una persona con una mascota se guarda como persona, pero el episodio tiene las dos. */
   hasPet?: boolean;
   occurredAt: Date;
+  /** Final del clip. Sin clip (un sonido), la detección es un instante. */
+  endedAt?: Date;
 }
 
 export const EPISODE_GAP_MS = 3 * 60_000;
@@ -50,18 +53,18 @@ export interface AlertDecision {
 const silent = (reason: string): AlertDecision => ({ notify: false, audience: 'all', reason });
 const alert = (reason: string): AlertDecision => ({ notify: true, audience: 'all', reason });
 
-/** Tipos de detección del episodio en curso, sin contar la actual. */
-export function episodeTypes(history: PastDetection[], now: Date): Set<string> {
+/** Tipos de detección del episodio en curso, sin contar la actual, que va de `start` a `now`. */
+export function episodeTypes(history: PastDetection[], now: Date, start: Date = now): Set<string> {
   const episode = new Set<string>();
-  let cursor = now.getTime();
+  let cursor = start.getTime();
   const sorted = [...history].sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
   for (const d of sorted) {
     const at = d.occurredAt.getTime();
     if (at > now.getTime()) continue;
-    if (cursor - at > EPISODE_GAP_MS) break;
+    if (cursor - (d.endedAt?.getTime() ?? at) > EPISODE_GAP_MS) break;
     episode.add(d.type);
     if (d.hasPet) episode.add('animal');
-    cursor = at;
+    cursor = Math.min(cursor, at);
   }
   return episode;
 }
@@ -69,14 +72,16 @@ export function episodeTypes(history: PastDetection[], now: Date): Set<string> {
 /**
  * @param history detecciones anteriores de la misma cámara (cualquier orden),
  *                sin incluir la actual ni las que aún esperan a que se mire su clip.
+ * @param now     cuándo acaba la detección actual; `start`, cuándo empezó su clip.
  */
 export function decideCameraAlert(
   type: CameraDetectionType,
   history: PastDetection[],
   now: Date,
   note: MotionNote = null,
+  start: Date = now,
 ): AlertDecision {
-  const episode = episodeTypes(history, now);
+  const episode = episodeTypes(history, now, start);
 
   if (type === 'human') {
     return episode.has('human') ? silent('persona ya avisada en este episodio') : alert('persona');

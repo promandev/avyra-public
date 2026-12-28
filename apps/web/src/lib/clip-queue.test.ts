@@ -7,6 +7,7 @@ import {
   EXPIRE_MS,
   hourDir,
   parseClipRef,
+  rescueClips,
   type ClassifyResult,
   type ClipQueueDeps,
   type PendingClip,
@@ -61,6 +62,12 @@ function house(start: string) {
       rows.push({ ...from, id: `r${++seq}`, clipRef: clip.ref, occurredAt: clip.start, open: true, type: 'motion', hasPet: false });
     },
     discard: async (id) => { rows.splice(rows.findIndex((r) => r.id === id), 1); },
+    rescue: async (deviceId, clip) => {
+      rows.push({
+        id: `r${++seq}`, deviceId, occurredAt: clip.start, queuedAt: new Date(now),
+        clipRef: clip.ref, open: true, type: 'motion', hasPet: false,
+      });
+    },
     classify: async (_id, ref) => {
       if (!h.workerUp) return { ok: false, retry: true, error: 'worker down' };
       h.asked.push(ref);
@@ -75,7 +82,11 @@ function house(start: string) {
     },
     history: async (deviceId, since, exceptId): Promise<PastDetection[]> =>
       rows.filter((r) => !r.open && r.deviceId === deviceId && r.id !== exceptId && r.occurredAt >= since)
-        .map((r) => ({ ...r, type: r.light ? 'light' : r.type })),
+        .map((r) => ({
+          ...r,
+          type: r.light ? 'light' : r.type,
+          endedAt: (r.clipRef && parseClipRef(r.clipRef)?.end) || undefined,
+        })),
     alert: async (_row, type, decision) => { if (decision.notify) h.alerts.push(`${type}:${decision.audience}`); },
     problem: (_id, message) => { h.problems.push(message); },
   };
@@ -249,4 +260,46 @@ test('a sound during the clip belongs to its episode', async () => {
   h.webhook();
   await drainClips(deps);
   assert.deepEqual([h.types(), h.alerts], [['sound', 'motion'], []]);
+});
+
+test('a clip the camera never reported is found, examined and alerts', async () => {
+  const { h, deps } = house('2026-12-28T19:40:00Z');
+  h.clips = [`${dir}/E130M05S42.mp4`];
+  h.seen[h.clips[0]!] = PERSON;
+  assert.equal(await rescueClips(['cam'], deps), 1);
+  await drainClips(deps);
+  assert.deepEqual([h.types(), h.alerts], [['human'], ['human:all']]);
+  assert.equal(await rescueClips(['cam'], deps), 0);
+});
+
+test('a clip that has just ended is left to the camera, and the previous hour is checked too', async () => {
+  const { h, deps } = house('2026-12-28T20:01:00Z');
+  h.clips = ['2026Y12M28D20H/E100M05S42.mp4', `${dir}/E158M05S42.mp4`, '2026Y12M28D18H/E158M05S42.mp4'];
+  assert.equal(await rescueClips(['cam'], deps), 1);
+  assert.deepEqual(h.rows.map((r) => r.clipRef), [`${dir}/E158M05S42.mp4`]);
+});
+
+test('many lost clips come in turns, and a camera that is off is not a failure', async () => {
+  const { h, deps } = house('2026-12-28T19:59:00Z');
+  h.clips = Array.from({ length: 12 }, (_, i) => `${dir}/E1${10 + i}M00S60.mp4`);
+  assert.equal(await rescueClips(['cam'], deps), 8);
+  assert.equal(await rescueClips(['cam'], deps), 4);
+  h.problems.length = 0;
+  h.cameraUp = false;
+  assert.equal(await rescueClips(['cam'], deps), 0);
+  assert.deepEqual(h.problems, []);
+});
+
+test('the pause of an episode goes from the end of a clip to the start of the next', async () => {
+  const { h, deps } = house('2026-12-28T14:33:01Z');
+  const [cat, blurred, late] = ['32M01S59', '35M20S40', '39M10S50'].map((n) => `2026Y12M28D14H/E1${n}.mp4`) as [string, string, string];
+  h.seen[cat] = CAT;
+  for (const [clip, wait] of [[cat, 4 * 60_000], [blurred, 5 * 60_000], [late, 0]] as const) {
+    h.clips.push(clip);
+    h.webhook();
+    await drainClips(deps);
+    h.wait(wait);
+  }
+  // El borroso empieza 2 min 20 s después de acabar el gato; el último, 3 min 10 s después.
+  assert.deepEqual(h.alerts, ['animal:pets', 'motion:all']);
 });

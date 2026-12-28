@@ -11,6 +11,7 @@ import { eq, and, gte, lt } from 'drizzle-orm';
 
 import { auth } from '@/lib/auth';
 import { verifyCameraAccess } from '@/lib/camera-access';
+import { dismissClip } from '@/lib/clip-recognition';
 import { getDb, devices, cameras, cameraMotionEvents } from '@pradomotica/db';
 
 export interface MotionEventEntry {
@@ -107,14 +108,16 @@ export async function DELETE(
 
   const db = getDb();
 
-  await db
+  const deleted = await db
     .delete(cameraMotionEvents)
     .where(
       and(
         eq(cameraMotionEvents.id, eventId),
         eq(cameraMotionEvents.deviceId, deviceId),
       ),
-    );
+    )
+    .returning({ clipRef: cameraMotionEvents.clipRef });
+  for (const { clipRef } of deleted) if (clipRef) dismissClip(deviceId, clipRef);
 
   return new NextResponse(null, { status: 204 });
 }

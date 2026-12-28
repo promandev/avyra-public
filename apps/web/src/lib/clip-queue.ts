@@ -25,6 +25,10 @@ import {
 export const EXPIRE_MS = 3 * 60_000;
 /** La cámara avisa cada minuto: un clip más viejo que esto no es el del aviso. */
 const CLIP_WINDOW_MS = 5 * 60_000;
+/** Un clip acabado hace menos que esto aún puede traerlo el aviso de la cámara. */
+const RESCUE_GRACE_MS = 2 * 60_000;
+/** Los que caben en una vuelta sin que caduquen esperando; el resto, en la siguiente. */
+const RESCUE_MAX = 8;
 /** Con más de estos esperando, se sueltan los de una persona ya avisada. */
 const CROWDED = 10;
 
@@ -66,6 +70,8 @@ export interface ClipQueueDeps {
   assign(id: string, clip: ClipFile): Promise<void>;
   add(from: PendingClip, clip: ClipFile): Promise<void>;
   discard(id: string): Promise<void>;
+  /** Fila pendiente para un clip del que la cámara no avisó. */
+  rescue(deviceId: string, clip: ClipFile): Promise<void>;
   classify(deviceId: string, clipRef: string): Promise<ClassifyResult>;
   /** ¿Está amaneciendo o anocheciendo en casa? `false` si no se sabe. */
   twilight(deviceId: string, at: Date): Promise<boolean>;
@@ -125,7 +131,9 @@ async function findClip(row: PendingClip, deps: ClipQueueDeps): Promise<ClipFile
 async function close(row: PendingClip, seen: Recognized | null, deps: ClipQueueDeps): Promise<void> {
   const type: CameraDetectionType = seen?.person ? 'human' : seen?.pet ? 'animal' : 'motion';
   // El final del clip: un ruido durante la grabación es del mismo episodio.
-  const at = (row.clipRef && parseClipRef(row.clipRef)?.end) || row.occurredAt;
+  const clip = row.clipRef ? parseClipRef(row.clipRef) : null;
+  const at = clip?.end ?? row.occurredAt;
+  const start = clip?.start ?? at;
   const history = await deps.history(row.deviceId, new Date(at.getTime() - EPISODE_LOOKBACK_MS), row.id);
   let note: MotionNote = null;
   if (type === 'motion' && seen?.light) {
@@ -134,8 +142,8 @@ async function close(row: PendingClip, seen: Recognized | null, deps: ClipQueueD
   } else if (type === 'motion' && seen?.still) {
     note = 'still';
   }
-  const decision = decideCameraAlert(type, history, at, note);
-  const light = note === 'light' || (note === 'still' && episodeTypes(history, at).has('light'));
+  const decision = decideCameraAlert(type, history, at, note, start);
+  const light = note === 'light' || (note === 'still' && episodeTypes(history, at, start).has('light'));
   if (!(await deps.finish(row.id, type, seen, light))) return;
   await deps.alert(row, type, decision);
 }
@@ -147,6 +155,29 @@ export async function expireClips(deps: ClipQueueDeps): Promise<void> {
     deps.problem(row.deviceId, 'Clip sin examinar a tiempo: queda como movimiento');
     await close(row, null, deps);
   }
+}
+
+/**
+ * Clips de la última hora que nadie ha apuntado: la cámara avisa una sola vez, y si
+ * ese aviso se pierde el clip no llegaría nunca. Devuelve cuántos ha encontrado.
+ */
+export async function rescueClips(deviceIds: string[], deps: ClipQueueDeps): Promise<number> {
+  const now = deps.now().getTime();
+  let found = 0;
+  for (const deviceId of deviceIds) {
+    // Una cámara desenchufada es normal: se deja para la próxima, sin apuntar un fallo.
+    const listed = await deps.listClips(deviceId, [hourDir(new Date(now - 60 * 60_000)), hourDir(new Date(now))]);
+    const done = (listed ?? []).filter((c) => c.end.getTime() <= now - RESCUE_GRACE_MS);
+    if (done.length === 0) continue;
+    const known = await deps.known(deviceId, done.map((c) => c.ref));
+    const lost = done.filter((c) => !known.has(c.ref)).sort((a, b) => a.start.getTime() - b.start.getTime());
+    for (const clip of lost.slice(0, RESCUE_MAX - found)) {
+      await deps.rescue(deviceId, clip);
+      deps.problem(deviceId, `Clip recuperado, la cámara no avisó de él: ${clip.ref}`);
+      found++;
+    }
+  }
+  return found;
 }
 
 /** Examina lo pendiente hasta vaciar la cola o hasta que sólo quede lo que debe esperar. */
@@ -166,9 +197,9 @@ export async function drainClips(deps: ClipQueueDeps): Promise<void> {
     }
 
     if (pending.length > CROWDED) {
-      const end = parseClipRef(row.clipRef!)?.end ?? row.occurredAt;
+      const { start, end } = parseClipRef(row.clipRef!) ?? { start: row.occurredAt, end: row.occurredAt };
       const past = await deps.history(row.deviceId, new Date(end.getTime() - EPISODE_LOOKBACK_MS), row.id);
-      if (episodeTypes(past, end).has('human')) {
+      if (episodeTypes(past, end, start).has('human')) {
         await close(row, null, deps);
         continue;
       }

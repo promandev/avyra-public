@@ -12,6 +12,7 @@ import {
   drainClips,
   expireClips,
   parseClipRef,
+  rescueClips,
   type ClassifyResult,
   type ClipQueueDeps,
 } from './clip-queue';
@@ -31,6 +32,14 @@ const CLASSIFY_TIMEOUT_MS = 90_000;
 /** En `globalThis`: el temporizador y el webhook pueden cargar copias distintas del módulo. */
 const shared = globalThis as typeof globalThis & { __clipQueue?: { running: boolean; again: boolean } };
 const queue = (shared.__clipQueue ??= { running: false, again: false });
+
+/** Clips cuya detección borró el usuario: siguen en la SD, pero no hay que recuperarlos. */
+const dismissed = ((globalThis as typeof globalThis & { __dismissedClips?: Set<string> }).__dismissedClips ??=
+  new Set<string>());
+
+export function dismissClip(deviceId: string, clipRef: string): void {
+  dismissed.add(`${deviceId}/${clipRef}`);
+}
 
 type CameraUrls = Pick<typeof cameras.$inferSelect, 'sdHttpUrlEnc' | 'snapshotUrlEnc' | 'rtspUrlEnc'>;
 
@@ -135,6 +144,7 @@ export async function closedDetections(deviceId: string, since: Date, exceptId?:
       recognition: cameraMotionEvents.recognition,
       hasPet: cameraMotionEvents.hasPet,
       occurredAt: cameraMotionEvents.occurredAt,
+      clipRef: cameraMotionEvents.clipRef,
     })
     .from(cameraMotionEvents)
     .where(
@@ -145,7 +155,11 @@ export async function closedDetections(deviceId: string, since: Date, exceptId?:
         exceptId ? ne(cameraMotionEvents.id, exceptId) : undefined,
       ),
     );
-  return rows.map(({ recognition, ...row }) => (recognition === 'light' ? { ...row, type: 'light' } : row));
+  return rows.map(({ recognition, clipRef, ...row }) => ({
+    ...row,
+    type: recognition === 'light' ? 'light' : row.type,
+    endedAt: (clipRef && parseClipRef(clipRef)?.end) || undefined,
+  }));
 }
 
 async function twilight(deviceId: string, at: Date): Promise<boolean> {
@@ -197,7 +211,10 @@ const deps: ClipQueueDeps = {
       .select({ ref: cameraMotionEvents.clipRef })
       .from(cameraMotionEvents)
       .where(and(eq(cameraMotionEvents.deviceId, deviceId), inArray(cameraMotionEvents.clipRef, refs)));
-    return new Set(rows.flatMap((r) => (r.ref ? [r.ref] : [])));
+    return new Set([
+      ...rows.flatMap((r) => (r.ref ? [r.ref] : [])),
+      ...refs.filter((ref) => dismissed.has(`${deviceId}/${ref}`)),
+    ]);
   },
   async assign(id, clip) {
     await getDb()
@@ -221,6 +238,20 @@ const deps: ClipQueueDeps = {
   },
   async discard(id) {
     await getDb().delete(cameraMotionEvents).where(eq(cameraMotionEvents.id, id));
+  },
+  async rescue(deviceId, clip) {
+    await getDb()
+      .insert(cameraMotionEvents)
+      .values({
+        id: newId(),
+        deviceId,
+        occurredAt: clip.start,
+        type: 'motion',
+        recognition: 'pending',
+        queuedAt: new Date(),
+        clipRef: clip.ref,
+      })
+      .onConflictDoNothing();
   },
   classify,
   twilight,
@@ -266,17 +297,29 @@ export async function runClipTick(): Promise<void> {
   kickClipQueue();
 }
 
-/** Que las cámaras graben con cualquier movimiento: quién sale lo dice Avyra, no la cámara. */
-export async function checkCameraModes(): Promise<void> {
+/** Cámaras activas con tarjeta propia; las tabletas no graban clips. */
+async function recordingCameras() {
   const rows = await getDb()
     .select({ id: devices.id, name: devices.name, model: cameras.model, ...URL_COLUMNS })
     .from(devices)
     .innerJoin(cameras, eq(cameras.deviceId, devices.id))
     .where(and(eq(devices.type, 'camera'), eq(devices.enabled, true)));
-  for (const row of rows) {
+  return rows.flatMap((row) => {
     const base = row.model === TABLET_CAMERA_MODEL ? null : baseOf(row);
-    if (!base) continue;
-    const result = await keepGenericMotion(base);
+    return base ? [{ id: row.id, name: row.name, base }] : [];
+  });
+}
+
+/** Busca en las cámaras clips de los que no llegó aviso. */
+export async function rescueLostClips(): Promise<void> {
+  const list = await recordingCameras();
+  if (await rescueClips(list.map((c) => c.id), deps)) kickClipQueue();
+}
+
+/** Que las cámaras graben con cualquier movimiento: quién sale lo dice Avyra, no la cámara. */
+export async function checkCameraModes(): Promise<void> {
+  for (const row of await recordingCameras()) {
+    const result = await keepGenericMotion(row.base);
     if (result === 'restored') {
       logEvent('camera.mode_restored', { target: row.id, metadata: { name: row.name } });
     } else if (result === 'rejected') {

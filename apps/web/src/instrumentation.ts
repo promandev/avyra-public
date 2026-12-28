@@ -723,6 +723,25 @@ function startClipRecognition() {
   }, 15 * 1000);
 
   timer.unref?.();
+
+  // Aparte y sin solaparse: si las cámaras tardan en contestar, la cola sigue.
+  let looking = false;
+  setInterval(() => {
+    if (looking) return;
+    looking = true;
+    void (async () => {
+      try {
+        if (process.env.NEXT_RUNTIME === 'nodejs') {
+          const { rescueLostClips } = await import('@/lib/clip-recognition');
+          await rescueLostClips();
+        }
+      } catch (err) {
+        console.error('[clips] Lost clip check failed:', err instanceof Error ? err.message : err);
+      } finally {
+        looking = false;
+      }
+    })();
+  }, 5 * 60 * 1000).unref?.();
   console.log('[clips] Clip recognition started');
 }
 
