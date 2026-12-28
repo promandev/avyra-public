@@ -102,6 +102,47 @@ class SamePetTest(unittest.TestCase):
         self.assertFalse(rec.is_that_pet(self.CAT, [(0.35, self.CAT)]))
 
 
+def small_track(levels, night=lambda n: True, ball=None):
+    """Pista pequeña a 4 por segundo; `levels` es el brillo de cada fotograma y `ball`,
+    los fotogramas en los que cruza una pelota."""
+    frames = rec.Frames()
+    scene = cv2.resize(background(), (640, 360)).astype(np.float32)
+    scene[40:160, 480:560] = 190  # la ventana, lo que más cambia con la exposición
+    for n, level in enumerate(levels):
+        image = np.clip(scene * level, 0, 255).astype(np.uint8)
+        if ball and n in ball:
+            x = 60 + (n - ball.start) * 20
+            image[250:310, x : x + 60] = 250
+        if night(n):
+            image[:] = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)[..., None]
+        else:
+            image[..., :2] //= 2
+        frames.add(image)
+    return frames
+
+
+class LightTest(unittest.TestCase):
+    SETTLING = [1.35, 1.2, 1.1] + [1.0] * 60
+
+    def test_switch_just_before_the_clip(self):
+        self.assertTrue(rec.only_light_changed(small_track(self.SETTLING)))
+
+    def test_switch_just_before_the_clip_and_something_moves(self):
+        self.assertFalse(rec.only_light_changed(small_track(self.SETTLING, ball=range(30, 45))))
+
+    def test_day_and_back_to_night_in_seconds(self):
+        drift = list(np.linspace(1.12, 1.0, 60))
+        frames = small_track(drift + [1.0] * 24 + drift, night=lambda n: not 60 <= n < 84)
+        self.assertTrue(rec.only_light_changed(frames))
+
+    def test_a_lamp_is_not_a_switch(self):
+        self.assertFalse(rec.only_light_changed(small_track([1.0] * 30 + [1.3] * 30)))
+
+    def test_exposure_does_not_move_anything(self):
+        self.assertFalse(rec.moves(small_track(np.linspace(1.12, 1.0, 60))))
+        self.assertTrue(rec.moves(small_track([1.0] * 60, ball=range(30, 45))))
+
+
 class ServiceTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

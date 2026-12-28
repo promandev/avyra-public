@@ -4,7 +4,8 @@ El detector va sobre el recorte de lo que se mueve y no sobre la imagen entera:
 en un plano general un gato ocupa tan poco que sale con confianzas de 0,1-0,4;
 recortado sube a 0,7-0,9. Además, así no se analizan los objetos quietos.
 
-El clip trae dos pistas de vídeo y se mira en dos pasos:
+El clip trae dos pistas de vídeo y se mira en dos pasos (y entre medias, de cerca lo
+pequeño: un gato medio tapado al fondo se pierde en un recorte ancho):
 1. La grande (1080p), sólo los fotogramas clave (uno cada 2-4 s): descodificar
    los 1200 de 60 s ocuparía la Raspberry más que el propio modelo.
 2. Si ahí no sale nadie, la pequeña (360p) a 4 imágenes por segundo: con menos
@@ -34,6 +35,9 @@ MAX_CROPS = 12
 MIN_KEYFRAMES = 6
 DIFF_LEVEL = 18
 MIN_AREA = 60  # píxeles de la imagen reducida
+# Un solo píxel que cambia ya son 81 tras ensancharlo: para decir que algo se mueve hace
+# falta una mancha. Para buscar a alguien se sigue mirando todo.
+MIN_MOVE = 150
 # Reloj sobreimpreso, arriba a la izquierda: cambia cada segundo.
 CLOCK = (28, 140)
 
@@ -51,6 +55,12 @@ SAME_PET_MIN = 0.50
 SAME_PET_OVERLAP = 0.5
 SAME_PET_SIZE = 1.6
 
+# Mirada de cerca: sólo zonas de menos de esta parte del alto, y pocas, por el tiempo.
+# Con tan poca imagen alrededor, para darlo por mascota tiene que verse clara dos veces.
+CLOSE_AREA = 0.25
+CLOSE_CROPS = 4
+CLOSE_SIDE = 0.5
+
 # De noche la cámara graba en infrarrojo, sin nada de color. Al pasar a color (o al
 # revés) cambia toda la imagen y la cámara lo toma por movimiento.
 INFRARED_COLOR = 1.5
@@ -61,6 +71,9 @@ UNSETTLE = 4
 # Un tramo más corto no dice nada; en total hacen falta 5 segundos de imagen quieta.
 MIN_PART = 12
 MIN_STILL = 20
+# Si el salto fue justo antes, el clip empieza con casi toda la imagen aclarándose u
+# oscureciéndose a la vez. Nadie que pase por delante hace eso.
+ALL_AT_ONCE = 0.8
 
 COCO_PERSON = 0
 COCO_PETS = (15, 16)  # gato, perro
@@ -153,7 +166,18 @@ def still_background(small):
     return out
 
 
-def moving_areas(frames, gap=0):
+def same_exposure(small):
+    """Las mismas imágenes con el brillo de la de en medio.
+
+    Tras un cambio de luz la cámara sigue ajustando la exposición unos segundos, y una
+    ventana o un reflejo varían lo bastante como para parecer que se mueven.
+    """
+    levels = [max(1.0, float(image.mean())) for image in small]
+    target = float(np.median(levels))
+    return [cv2.convertScaleAbs(image, alpha=target / level) for image, level in zip(small, levels)]
+
+
+def moving_areas(frames, gap=0, least=MIN_AREA):
     """[(índice, (x, y, w, h))] de lo que cambia, de más a menos superficie.
 
     `gap`: fotogramas mínimos entre dos elegidos, para no gastar todos los
@@ -174,7 +198,7 @@ def moving_areas(frames, gap=0):
         order = sorted(range(1, count), key=lambda j: -stats[j, cv2.CC_STAT_AREA])[:2]
         for j in order:
             x, y, w, h, area = (int(v) for v in stats[j])
-            if area >= MIN_AREA:
+            if area >= least:
                 found.append((area, i, (int(x * sx), int(y * sy), int(w * sx), int(h * sy))))
     found.sort(key=lambda item: -item[0])
     chosen = []
@@ -187,10 +211,10 @@ def moving_areas(frames, gap=0):
     return chosen
 
 
-def crop_around(frame, box):
+def crop_around(frame, box, part=0.8):
     height, width = frame.shape[:2]
     x, y, w, h = box
-    side = int(min(height, max(height * 0.8, 3 * max(w, h))))
+    side = int(min(height, max(height * part, 3 * max(w, h))))
     left = int(np.clip(x + w // 2 - side // 2, 0, max(0, width - side)))
     top = int(np.clip(y + h // 2 - side // 2, 0, max(0, height - side)))
     return frame[top : top + side, left : left + side], (left, top)
@@ -205,21 +229,41 @@ def overlap(a, b):
     return ix * iy / (aw * ah) if aw * ah > 0 else 0.0
 
 
+def moves(frames):
+    """¿Se mueve algo, sin contar los ajustes de exposición de la cámara?"""
+    if len(frames) < 2:
+        return False
+    level = frames.part(0, len(frames))
+    level.small = same_exposure(frames.small)
+    return bool(moving_areas(level, least=MIN_MOVE))
+
+
+def starts_settling(frames, after=SETTLE):
+    """Entre el primer fotograma y el `after` cambió a la vez casi toda la imagen."""
+    if len(frames) <= after:
+        return False
+    change = frames.small[0].astype(np.int16) - frames.small[after]
+    return max(float((change > DIFF_LEVEL).mean()), float((change < -DIFF_LEVEL).mean())) >= ALL_AT_ONCE
+
+
 def only_light_changed(frames):
     """La cámara pasó de infrarrojo a color, o al revés, y no se movió nada más.
+
+    Vale también si el salto fue justo antes de empezar el clip.
 
     Se mira cada tramo por separado, contra su propio fondo. Si no queda bastante
     imagen quieta para comprobarlo, cuenta como que sí se movió algo: ante la duda, avisa.
     """
     cuts = [i for i in range(1, len(frames)) if frames.infrared[i] != frames.infrared[i - 1]]
-    if not cuts:
+    settling = starts_settling(frames)
+    if not cuts and not settling:
         return False
-    starts = [0] + [i + SETTLE for i in cuts]
+    starts = [SETTLE if settling else 0] + [i + SETTLE for i in cuts]
     ends = [i - UNSETTLE for i in cuts] + [len(frames)]
     parts = [(start, end) for start, end in zip(starts, ends) if end - start >= MIN_PART]
     if sum(end - start for start, end in parts) < MIN_STILL:
         return False
-    return not any(moving_areas(frames.part(start, end)) for start, end in parts)
+    return not any(moves(frames.part(start, end)) for start, end in parts)
 
 
 def is_that_pet(person, pets):
@@ -284,11 +328,14 @@ class Recognizer:
         scores = out[:, 4:5] * out[:, 5:]
         return boxes, scores[:, COCO_PERSON], scores[:, COCO_PETS].max(axis=1)
 
-    def scan(self, frames, gap=0):
+    def scan(self, frames, gap=0, close=False):
         """(confianza, recuadro en la imagen, de 0 a 1) de persona y de mascota en cada recorte."""
         persons, pets = [], []
-        for index, moving in moving_areas(frames, gap):
-            image, (left, top) = crop_around(frames[index], moving)
+        areas = moving_areas(frames, gap)
+        if close:
+            areas = [(i, box) for i, box in areas if max(box[2:]) < CLOSE_AREA * frames.height][:CLOSE_CROPS]
+        for index, moving in areas:
+            image, (left, top) = crop_around(frames[index], moving, CLOSE_SIDE if close else 0.8)
             boxes, person, pet = self.detect(image)
             area = (moving[0] - left, moving[1] - top, moving[2], moving[3])
 
@@ -309,8 +356,8 @@ class Recognizer:
     def classify(self, path):
         seen = []
 
-        def judge(frames, gap=0):
-            persons, pets = self.scan(frames, gap)
+        def judge(frames, gap=0, close=False):
+            persons, pets = self.scan(frames, gap, close)
             seen.extend(pets)
             person_scores = [
                 0.0 if score >= PERSON_DOUBT and is_that_pet(box, seen) else score for score, box in persons
@@ -320,16 +367,21 @@ class Recognizer:
         frames = read_frames(path)
         persons, pets = judge(frames)
         is_person, is_pet = decide(persons, pets)
+        if not is_person and not is_pet and max(persons, default=0.0) < PERSON_DOUBT:
+            near_persons, near_pets = judge(frames, close=True)
+            clear = sum(score >= SAME_PET_MIN for score in near_pets) >= 2
+            if clear and max(near_persons) < PERSON_DOUBT:
+                is_pet, pets = True, near_pets
         second = not is_person and not is_pet
         light = still = False
         if second:
             # Cada pista decide por su cuenta: sumar sus recortes daba personas falsas.
             top = max(persons, default=0.0)
-            moved = bool(persons)
+            moved = moves(frames.part(int(starts_settling(frames, after=1)), len(frames)))
             del frames
             frames = read_small_frames(path)
             persons, pets = judge(frames, gap=4)
-            still = len(frames) > 0 and not moved and not persons
+            still = len(frames) > 0 and not moved and not moves(frames)
             is_person, is_pet = decide(persons, pets)
             if is_pet and not is_person and top >= PERSON_DOUBT:
                 is_pet = False
@@ -339,7 +391,7 @@ class Recognizer:
             'person': is_person,
             'pet': is_pet,
             'light': light,
-            'still': still,
+            'still': still and not light,
             'personScore': round(sorted(persons, reverse=True)[1], 3) if len(persons) > 1 else 0.0,
             'petScore': round(max(pets, default=0.0), 3),
             'second': second,
