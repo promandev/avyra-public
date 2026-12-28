@@ -1,3 +1,5 @@
+import type { ApplicationMark } from '@/lib/cv/application';
+
 /**
  * Peticiones y tipos compartidos por los componentes de la sección Currículum.
  */
@@ -44,6 +46,8 @@ export interface PostingSummary {
   errorCode: string | null;
   createdAt: string;
   hasCvPdf: boolean;
+  /** Historial de la candidatura sin las notas. */
+  application: ApplicationMark[];
 }
 
 export interface PostingFile {
@@ -155,8 +159,14 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
+/** Texto para leer: 16 px en el móvil. */
+export const readingText = 'text-base leading-relaxed sm:text-sm sm:leading-relaxed';
+
+export const cardClass = 'glass rounded-2xl p-4 sm:p-5';
+
+// 16 px en el móvil: con menos, iOS amplía la página al enfocar el campo.
 export const inputClass =
-  'w-full rounded-md border border-border/60 bg-background/60 px-3 py-2 text-sm outline-none transition focus:border-foreground/40';
+  'w-full min-w-0 rounded-md border border-border/60 bg-background/60 px-3 py-2 text-base sm:text-sm outline-none transition focus:border-foreground/40';
 
 export const primaryButton =
   'inline-flex items-center justify-center gap-1.5 rounded-md bg-foreground px-3 py-2 text-sm text-background transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50';

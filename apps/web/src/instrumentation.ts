@@ -648,6 +648,18 @@ export async function register() {
         ALTER TABLE "cv_bank_versions" ADD COLUMN IF NOT EXISTS "label" text;
         UPDATE "cv_bank_versions" SET "label" = '1.' || ("version" - 1) || '.0' WHERE "label" IS NULL;
 
+        -- Seguimiento de las candidaturas (0032). No es crítica: sólo la usa esa sección.
+        CREATE TABLE IF NOT EXISTS "cv_application_events" (
+          "id" text PRIMARY KEY NOT NULL,
+          "posting_id" text NOT NULL REFERENCES "cv_postings"("id") ON DELETE CASCADE,
+          "status" text NOT NULL,
+          "happened_on" date NOT NULL,
+          "note" text,
+          "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+          CONSTRAINT "cv_application_events_status_chk" CHECK ("status" IN ('sent', 'received', 'in_process', 'technical_test', 'offer', 'rejected', 'no_reply'))
+        );
+        CREATE INDEX IF NOT EXISTS "cv_application_events_posting_idx" ON "cv_application_events" ("posting_id", "happened_on", "created_at");
+
         -- Modo «Fuera de casa» (0031). No es crítica: sin ella no se enseña en el menú.
         CREATE TABLE IF NOT EXISTS "away_mode" (
           "household_id" text PRIMARY KEY NOT NULL REFERENCES "households"("id") ON DELETE CASCADE,

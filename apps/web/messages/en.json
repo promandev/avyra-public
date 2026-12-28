@@ -1712,7 +1712,15 @@
       "loadError": "Could not load the postings.",
       "empty": "No postings yet.",
       "general": "General résumé",
-      "untitled": "Untitled posting"
+      "untitled": "Untitled posting",
+      "filter": {
+        "label": "Filter postings",
+        "all": "All",
+        "not_sent": "Not sent",
+        "active": "Active",
+        "closed": "Closed",
+        "empty": "No postings match this filter."
+      }
     },
     "status": {
       "queued": "Queued",
@@ -1839,7 +1847,16 @@
         "retry": "Retry",
         "delete": "Delete question",
         "deleteConfirm": "Delete this question and its answer?",
-        "noBank": "Upload your content bank in the Bank tab first."
+        "noBank": "Upload your content bank in the Bank tab first.",
+        "showAnswer": "Show answer",
+        "hideAnswer": "Hide answer"
+      },
+      "tabs": {
+        "label": "Posting sections",
+        "tracking": "Tracking",
+        "questions": "Questions",
+        "cv": "CV",
+        "posting": "Posting"
       }
     },
     "editor": {
@@ -1864,6 +1881,44 @@
       "remove": "Remove",
       "render": "Rebuild résumé",
       "reset": "Undo changes"
+    },
+    "folded": {
+      "more": "Show all",
+      "less": "Show less"
+    },
+    "application": {
+      "title": "Your application",
+      "loading": "Loading tracking…",
+      "failed": "It could not be saved. Try again.",
+      "status": {
+        "not_sent": "Not sent",
+        "sent": "Sent",
+        "received": "Received",
+        "in_process": "In process",
+        "technical_test": "Technical test",
+        "offer": "Offer",
+        "rejected": "Rejected",
+        "no_reply": "No reply"
+      },
+      "stepDone": "{step}, {date}. Add update",
+      "stepEmpty": "{step}, pending. Add update",
+      "add": "Add update",
+      "what": "What happened?",
+      "date": "Date",
+      "note": "Note (optional)",
+      "notePlaceholder": "Who you spoke to, next steps, conditions…",
+      "save": "Save",
+      "cancel": "Cancel",
+      "history": "History",
+      "delete": "Delete “{status}” from {date}",
+      "deleteConfirm": "Delete this history entry?",
+      "problem": {
+        "invalid_status": "Choose what happened.",
+        "invalid_date": "That date is not valid.",
+        "future_date": "The date cannot be in the future.",
+        "note_too_long": "The note is too long.",
+        "not_applicable": "A general CV has no application."
+      }
     }
   },
   "kiosk": {

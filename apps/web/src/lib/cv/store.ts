@@ -1,8 +1,9 @@
 import 'server-only';
 import { and, asc, desc, eq, inArray, lt, ne, notInArray, sql } from 'drizzle-orm';
 
-import { cvBankVersions, cvFiles, cvPostings, cvQuestions, getDb, type CvFileKind, type CvPosting } from '@pradomotica/db';
+import { cvApplicationEvents, cvBankVersions, cvFiles, cvPostings, cvQuestions, getDb, type CvFileKind, type CvPosting } from '@pradomotica/db';
 import { newId } from '../id';
+import { newestFirst, type ApplicationEntry, type ApplicationMark, type NewApplicationEntry } from './application';
 import { parseBank, validateBank, type BankWarning, type CvBank } from './bank';
 import type { CvJob, CvJobStore, GeneratedFile, JobOutcome } from './jobs';
 import { postingSlug } from './naming';
@@ -246,7 +247,8 @@ export async function createPosting(userId: string, input: NewPostingInput): Pro
 
 export async function listPostings(userId: string) {
   const db = getDb();
-  return db
+  const marks = await listApplicationMarks(userId);
+  const rows = await db
     .select({
       id: cvPostings.id,
       slug: cvPostings.slug,
@@ -263,6 +265,7 @@ export async function listPostings(userId: string) {
     .from(cvPostings)
     .where(eq(cvPostings.userId, userId))
     .orderBy(desc(cvPostings.createdAt));
+  return rows.map((row) => ({ ...row, application: marks.get(row.id) ?? [] }));
 }
 
 export async function getPosting(userId: string, id: string): Promise<CvPosting | null> {
@@ -487,6 +490,60 @@ export async function retryQuestion(postingId: string, id: string): Promise<bool
     .set({ status: 'queued', errorCode: null, errorDetail: null, queuedAt: now, updatedAt: now })
     .where(and(eq(cvQuestions.id, id), eq(cvQuestions.postingId, postingId), eq(cvQuestions.status, 'failed')))
     .returning({ id: cvQuestions.id });
+  return rows.length > 0;
+}
+
+// ── Seguimiento de la candidatura ───────────────────────────────────────────
+// Nunca escribe en cv_postings: ni la cola ni la importación se enteran, y la
+// página no pierde los retoques a medias (dependen de su updated_at).
+
+/** Entradas de todas las ofertas del usuario, sin las notas: es lo que pinta la lista. */
+async function listApplicationMarks(userId: string): Promise<Map<string, ApplicationMark[]>> {
+  const rows = await getDb()
+    .select({
+      id: cvApplicationEvents.id,
+      postingId: cvApplicationEvents.postingId,
+      status: cvApplicationEvents.status,
+      happenedOn: cvApplicationEvents.happenedOn,
+      createdAt: cvApplicationEvents.createdAt,
+    })
+    .from(cvApplicationEvents)
+    .innerJoin(cvPostings, eq(cvPostings.id, cvApplicationEvents.postingId))
+    .where(eq(cvPostings.userId, userId));
+  const byPosting = new Map<string, ApplicationMark[]>();
+  for (const { postingId, createdAt, ...mark } of rows) {
+    const list = byPosting.get(postingId) ?? [];
+    list.push({ ...mark, createdAt: createdAt.toISOString() });
+    byPosting.set(postingId, list);
+  }
+  return byPosting;
+}
+
+export async function listApplicationEntries(postingId: string): Promise<ApplicationEntry[]> {
+  const rows = await getDb().select().from(cvApplicationEvents).where(eq(cvApplicationEvents.postingId, postingId));
+  return newestFirst(
+    rows.map((e) => ({
+      id: e.id,
+      status: e.status,
+      happenedOn: e.happenedOn,
+      note: e.note,
+      createdAt: e.createdAt.toISOString(),
+    })),
+  );
+}
+
+export async function addApplicationEntry(postingId: string, entry: NewApplicationEntry): Promise<string> {
+  const id = newId();
+  await getDb().insert(cvApplicationEvents).values({ id, postingId, ...entry, createdAt: new Date() });
+  return id;
+}
+
+/** false si la entrada no existe o es de otra oferta. */
+export async function deleteApplicationEntry(postingId: string, id: string): Promise<boolean> {
+  const rows = await getDb()
+    .delete(cvApplicationEvents)
+    .where(and(eq(cvApplicationEvents.id, id), eq(cvApplicationEvents.postingId, postingId)))
+    .returning({ id: cvApplicationEvents.id });
   return rows.length > 0;
 }
 

@@ -1712,7 +1712,15 @@
       "loadError": "Impossible de charger les offres.",
       "empty": "Aucune offre pour l'instant.",
       "general": "CV général",
-      "untitled": "Offre sans titre"
+      "untitled": "Offre sans titre",
+      "filter": {
+        "label": "Filtrer les offres",
+        "all": "Toutes",
+        "not_sent": "Non envoyées",
+        "active": "Actives",
+        "closed": "Clôturées",
+        "empty": "Aucune offre dans ce filtre."
+      }
     },
     "status": {
       "queued": "En file",
@@ -1839,7 +1847,16 @@
         "retry": "Réessayer",
         "delete": "Supprimer la question",
         "deleteConfirm": "Supprimer cette question et sa réponse ?",
-        "noBank": "Importez d'abord votre banque de contenu dans l'onglet Banque."
+        "noBank": "Importez d'abord votre banque de contenu dans l'onglet Banque.",
+        "showAnswer": "Voir la réponse",
+        "hideAnswer": "Masquer la réponse"
+      },
+      "tabs": {
+        "label": "Sections de l’offre",
+        "tracking": "Suivi",
+        "questions": "Questions",
+        "cv": "CV",
+        "posting": "Offre"
       }
     },
     "editor": {
@@ -1864,6 +1881,44 @@
       "remove": "Retirer",
       "render": "Recompiler le CV",
       "reset": "Annuler les modifications"
+    },
+    "folded": {
+      "more": "Tout afficher",
+      "less": "Réduire"
+    },
+    "application": {
+      "title": "Votre candidature",
+      "loading": "Chargement du suivi…",
+      "failed": "Enregistrement impossible. Réessayez.",
+      "status": {
+        "not_sent": "Non envoyée",
+        "sent": "Envoyée",
+        "received": "Reçue",
+        "in_process": "En cours",
+        "technical_test": "Test technique",
+        "offer": "Proposition",
+        "rejected": "Refusée",
+        "no_reply": "Sans réponse"
+      },
+      "stepDone": "{step}, {date}. Ajouter une nouvelle",
+      "stepEmpty": "{step}, à venir. Ajouter une nouvelle",
+      "add": "Ajouter une nouvelle",
+      "what": "Que s’est-il passé ?",
+      "date": "Date",
+      "note": "Note (facultative)",
+      "notePlaceholder": "Votre interlocuteur, les prochaines étapes, les conditions…",
+      "save": "Enregistrer",
+      "cancel": "Annuler",
+      "history": "Historique",
+      "delete": "Supprimer « {status} » du {date}",
+      "deleteConfirm": "Supprimer cette entrée de l’historique ?",
+      "problem": {
+        "invalid_status": "Choisissez ce qui s’est passé.",
+        "invalid_date": "Cette date n’est pas valide.",
+        "future_date": "La date ne peut pas être future.",
+        "note_too_long": "La note est trop longue.",
+        "not_applicable": "Un CV général n’a pas de candidature."
+      }
     }
   },
   "kiosk": {

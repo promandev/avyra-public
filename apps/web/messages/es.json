@@ -1712,7 +1712,15 @@
       "loadError": "No se han podido cargar las ofertas.",
       "empty": "Aún no hay ofertas.",
       "general": "CV general",
-      "untitled": "Oferta sin título"
+      "untitled": "Oferta sin título",
+      "filter": {
+        "label": "Filtrar ofertas",
+        "all": "Todas",
+        "not_sent": "Sin enviar",
+        "active": "Activas",
+        "closed": "Cerradas",
+        "empty": "No hay ofertas en este filtro."
+      }
     },
     "status": {
       "queued": "En cola",
@@ -1839,7 +1847,16 @@
         "retry": "Reintentar",
         "delete": "Borrar pregunta",
         "deleteConfirm": "¿Borrar esta pregunta y su respuesta?",
-        "noBank": "Primero sube tu banco de contenido en la pestaña Banco."
+        "noBank": "Primero sube tu banco de contenido en la pestaña Banco.",
+        "showAnswer": "Ver respuesta",
+        "hideAnswer": "Ocultar respuesta"
+      },
+      "tabs": {
+        "label": "Secciones de la oferta",
+        "tracking": "Seguimiento",
+        "questions": "Preguntas",
+        "cv": "CV",
+        "posting": "Oferta"
       }
     },
     "editor": {
@@ -1864,6 +1881,44 @@
       "remove": "Quitar",
       "render": "Recompilar CV",
       "reset": "Deshacer cambios"
+    },
+    "folded": {
+      "more": "Ver todo",
+      "less": "Ver menos"
+    },
+    "application": {
+      "title": "Tu candidatura",
+      "loading": "Cargando seguimiento…",
+      "failed": "No se ha podido guardar. Inténtalo de nuevo.",
+      "status": {
+        "not_sent": "Sin enviar",
+        "sent": "Enviada",
+        "received": "Recibida",
+        "in_process": "En proceso",
+        "technical_test": "Prueba técnica",
+        "offer": "Oferta",
+        "rejected": "Rechazada",
+        "no_reply": "Sin respuesta"
+      },
+      "stepDone": "{step}, {date}. Añadir novedad",
+      "stepEmpty": "{step}, pendiente. Añadir novedad",
+      "add": "Añadir novedad",
+      "what": "¿Qué ha pasado?",
+      "date": "Fecha",
+      "note": "Nota (opcional)",
+      "notePlaceholder": "Con quién hablaste, próximos pasos, condiciones…",
+      "save": "Guardar",
+      "cancel": "Cancelar",
+      "history": "Historial",
+      "delete": "Borrar «{status}» del {date}",
+      "deleteConfirm": "¿Borrar esta entrada del historial?",
+      "problem": {
+        "invalid_status": "Elige qué ha pasado.",
+        "invalid_date": "Esa fecha no es válida.",
+        "future_date": "La fecha no puede ser futura.",
+        "note_too_long": "La nota es demasiado larga.",
+        "not_applicable": "Un CV general no tiene candidatura."
+      }
     }
   },
   "kiosk": {

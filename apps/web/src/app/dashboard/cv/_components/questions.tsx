@@ -1,10 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { AlertTriangle, Check, Copy, Loader2, RefreshCw, Send, Trash2 } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, Copy, Loader2, RefreshCw, Send, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
-import { ApiError, ghostButton, inputClass, primaryButton, request, secondaryButton, sendJson, type Question } from './api';
+import { ApiError, cardClass, ghostButton, inputClass, primaryButton, request, secondaryButton, sendJson, type Question } from './api';
+import { FoldedText } from './folded-text';
 
 const POLL_MS = 3000;
 const MIN_CHARS = 3;
@@ -74,15 +75,16 @@ export function Questions({ postingId }: { postingId: string }) {
   };
 
   return (
-    <section className="glass space-y-4 rounded-2xl p-5">
+    <section className={`${cardClass} space-y-4`}>
       <h2 className="font-semibold">{t('title')}</h2>
 
       {questions && questions.length > 0 && (
         <ul className="space-y-3">
-          {questions.map((q) => (
+          {questions.map((q, i) => (
             <QuestionItem
               key={q.id}
               item={q}
+              latest={i === questions.length - 1}
               disabled={busy}
               errorText={errorText}
               onRetry={() => act(() => request(`${url}/${q.id}/retry`, { method: 'POST' }))}
@@ -121,12 +123,14 @@ export function Questions({ postingId }: { postingId: string }) {
 
 function QuestionItem({
   item,
+  latest,
   disabled,
   errorText,
   onRetry,
   onDelete,
 }: {
   item: Question;
+  latest: boolean;
   disabled: boolean;
   errorText: (code: string) => string;
   onRetry: () => void;
@@ -134,6 +138,10 @@ function QuestionItem({
 }) {
   const t = useTranslations('cv.detail.questions');
   const [copied, setCopied] = useState(false);
+  // Las ya contestadas se pliegan, menos la última; lo que elija el usuario manda.
+  const [toggled, setToggled] = useState<boolean | null>(null);
+  const foldable = item.status === 'ready';
+  const open = !foldable || (toggled ?? latest);
 
   const copy = async () => {
     try {
@@ -146,15 +154,33 @@ function QuestionItem({
   };
 
   return (
-    <li className="space-y-2.5 rounded-xl border border-border/60 p-4 text-sm">
+    <li className="space-y-3 rounded-xl border border-border/60 p-3 text-base sm:p-4 sm:text-sm">
       <div className="flex items-start justify-between gap-2">
-        <p className="min-w-0 whitespace-pre-wrap break-words font-medium">{item.question}</p>
+        <div className="min-w-0 flex-1">
+          {open ? (
+            <FoldedText text={item.question} lines={3} className="font-medium" />
+          ) : (
+            <p className="line-clamp-2 font-medium [overflow-wrap:anywhere]">{item.question}</p>
+          )}
+        </div>
         {item.status !== 'answering' && (
-          <button type="button" disabled={disabled} onClick={onDelete} aria-label={t('delete')} title={t('delete')} className={`${ghostButton} -mr-2 -mt-1.5 shrink-0 text-muted-foreground`}>
+          <button type="button" disabled={disabled} onClick={onDelete} aria-label={t('delete')} title={t('delete')} className={`${ghostButton} -mr-1 -mt-1.5 min-h-11 shrink-0 sm:min-h-9 text-muted-foreground`}>
             <Trash2 className="size-4" />
           </button>
         )}
       </div>
+
+      {foldable && (
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setToggled(!open)}
+          className="-ml-1 inline-flex min-h-11 items-center gap-1 rounded-md px-1 text-sm font-medium text-primary sm:min-h-8"
+        >
+          {t(open ? 'hideAnswer' : 'showAnswer')}
+          <ChevronDown className={`size-4 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
+        </button>
+      )}
 
       {isPending(item) && (
         <p className="flex items-center gap-2 text-muted-foreground" aria-live="polite">
@@ -176,9 +202,9 @@ function QuestionItem({
         </div>
       )}
 
-      {item.status === 'ready' && item.answer && (
+      {open && item.status === 'ready' && item.answer && (
         <>
-          <p className="whitespace-pre-wrap break-words leading-relaxed">{item.answer}</p>
+          <FoldedText text={item.answer} lines={10} />
           <button type="button" onClick={copy} className={secondaryButton}>
             {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
             {t(copied ? 'copied' : 'copy')}
@@ -188,7 +214,7 @@ function QuestionItem({
               <p className="text-xs font-medium text-primary">{t('notes')}</p>
               <ul className="mt-1 list-disc space-y-0.5 pl-5">
                 {item.notes.map((n, i) => (
-                  <li key={i}>{n}</li>
+                  <li key={i} className="[overflow-wrap:anywhere]">{n}</li>
                 ))}
               </ul>
             </div>

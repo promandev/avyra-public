@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertTriangle, Check, ChevronRight, Copy, FileText, Loader2, Send, Sparkles } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 
+import { currentMark, groupOf, type ApplicationGroup } from '@/lib/cv/application';
 import { buildBookmarklet, decodeBookmarkletPayload } from '@/lib/cv/bookmarklet';
 import {
   ApiError,
@@ -17,6 +18,7 @@ import {
   sendJson,
   type PostingSummary,
 } from './api';
+import { ApplicationBadge, CompactTrack } from './application-track';
 import { BankTab } from './bank-tab';
 import { StatusBadge } from './status-badge';
 
@@ -289,6 +291,23 @@ function BookmarkletCard() {
 // Ofertas
 // --------------------------------------------------------------------------- //
 
+const FILTERS = ['all', 'not_sent', 'active', 'closed'] as const;
+type Filter = (typeof FILTERS)[number];
+const FILTER_KEY = 'cv-postings-filter';
+
+/** El filtro se recuerda en la pestaña del navegador, para no perderlo al volver de una oferta. */
+function savedFilter(): Filter {
+  try {
+    return FILTERS.find((f) => f === window.sessionStorage.getItem(FILTER_KEY)) ?? 'all';
+  } catch {
+    return 'all';
+  }
+}
+
+/** Un CV general no tiene candidatura: sólo sale en «Todas». */
+const groupOfPosting = (p: PostingSummary): ApplicationGroup | null =>
+  p.kind === 'general' ? null : groupOf(currentMark(p.application)?.status ?? null);
+
 function PostingsTab() {
   const t = useTranslations('cv.postings');
   const format = useFormatter();
@@ -317,7 +336,25 @@ function PostingsTab() {
     };
   }, []);
 
-  const rows = useMemo(() => postings ?? [], [postings]);
+  const [filter, setFilter] = useState<Filter>(savedFilter);
+  const counts = useMemo(() => {
+    const n: Record<Filter, number> = { all: postings?.length ?? 0, not_sent: 0, active: 0, closed: 0 };
+    for (const p of postings ?? []) {
+      const group = groupOfPosting(p);
+      if (group) n[group] += 1;
+    }
+    return n;
+  }, [postings]);
+  const rows = (postings ?? []).filter((p) => filter === 'all' || groupOfPosting(p) === filter);
+
+  const pick = (next: Filter) => {
+    setFilter(next);
+    try {
+      window.sessionStorage.setItem(FILTER_KEY, next);
+    } catch {
+      // Sin almacenamiento el filtro funciona igual, sólo que no se recuerda.
+    }
+  };
 
   if (!postings) {
     return (
@@ -327,28 +364,58 @@ function PostingsTab() {
       </p>
     );
   }
-  if (rows.length === 0) return <p className="glass rounded-2xl p-5 text-sm text-muted-foreground">{t('empty')}</p>;
+  if (postings.length === 0) return <p className="glass rounded-2xl p-5 text-sm text-muted-foreground">{t('empty')}</p>;
 
   return (
-    <ul className="glass divide-y divide-border/60 overflow-hidden rounded-2xl">
-      {rows.map((p) => (
+    <div className="space-y-4">
+      <div role="group" aria-label={t('filter.label')} className="flex flex-wrap gap-2">
+        {FILTERS.map((id) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={filter === id}
+            onClick={() => pick(id)}
+            className={`inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3 text-sm transition sm:min-h-8 ${
+              filter === id ? 'border-primary bg-primary/10 font-medium' : 'border-border/60 hover:bg-accent/40'
+            }`}
+          >
+            {t(`filter.${id}`)}
+            <span className="text-muted-foreground tnum">{counts[id]}</span>
+          </button>
+        ))}
+      </div>
+      {rows.length === 0 && <p className="glass rounded-2xl p-5 text-sm text-muted-foreground">{t('filter.empty')}</p>}
+    <ul className={`glass divide-y divide-border/60 overflow-hidden rounded-2xl ${rows.length === 0 ? 'hidden' : ''}`}>
+      {rows.map((p) => {
+        const current = currentMark(p.application);
+        return (
         <li key={p.id}>
-          <Link href={`/dashboard/cv/${p.id}`} className="flex items-center gap-3 px-4 py-3 transition hover:bg-accent/40">
+          <Link href={`/dashboard/cv/${p.id}`} className="flex items-center gap-3 px-4 py-3.5 transition hover:bg-accent/40">
             <div className="min-w-0 flex-1">
-              <p className="truncate font-medium">
+              <p className="line-clamp-2 font-medium leading-snug [overflow-wrap:anywhere]">
                 {p.kind === 'general' ? t('general') : p.title || t('untitled')}
               </p>
-              <p className="truncate text-sm text-muted-foreground">
+              <p className="mt-0.5 truncate text-sm text-muted-foreground">
                 {[p.company, format.dateTime(new Date(p.createdAt), { dateStyle: 'medium' }), p.lang?.toUpperCase()]
                   .filter(Boolean)
                   .join(' · ')}
               </p>
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 empty:hidden">
+                {p.kind !== 'general' && (
+                  <>
+                    <CompactTrack entries={p.application} />
+                    <ApplicationBadge status={current?.status ?? null} date={current?.happenedOn} />
+                  </>
+                )}
+                {p.status !== 'ready' && <StatusBadge status={p.status} />}
+              </div>
             </div>
-            <StatusBadge status={p.status} />
             <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
           </Link>
         </li>
-      ))}
+        );
+      })}
     </ul>
+    </div>
   );
 }

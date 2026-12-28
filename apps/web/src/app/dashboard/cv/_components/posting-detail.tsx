@@ -1,8 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -19,11 +19,13 @@ import { useFormatter, useTranslations } from 'next-intl';
 
 import {
   ApiError,
+  cardClass,
   formatBytes,
   ghostButton,
   inputClass,
   isRunning,
   primaryButton,
+  readingText,
   request,
   secondaryButton,
   sendJson,
@@ -31,11 +33,16 @@ import {
   type PostingDetail as Detail,
   type PostingFile,
 } from './api';
+import { Application } from './application';
+import { FoldedText } from './folded-text';
 import { Questions } from './questions';
 import { SelectionEditor } from './selection-editor';
 import { StatusBadge } from './status-badge';
 
 const POLL_MS = 3000;
+
+const TABS = ['tracking', 'questions', 'cv', 'posting'] as const;
+type Tab = (typeof TABS)[number];
 
 export function PostingDetail({ initial }: { initial: Detail }) {
   const t = useTranslations('cv.detail');
@@ -45,6 +52,27 @@ export function PostingDetail({ initial }: { initial: Detail }) {
   const [bank, setBank] = useState<BankShape | null>(null);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // Un CV general no es de ninguna oferta: no tiene candidatura que seguir.
+  const tabs = TABS.filter((id) => id !== 'tracking' || initial.kind !== 'general');
+  const asked = useSearchParams().get('tab');
+  const [tab, setTab] = useState<Tab>(
+    () => tabs.find((id) => id === asked) ?? (initial.kind === 'general' || initial.status !== 'ready' ? 'cv' : 'tracking'),
+  );
+
+  const selectTab = (next: Tab) => {
+    setTab(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', next);
+    window.history.replaceState(null, '', url);
+  };
+
+  const onTabKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const delta = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!delta) return;
+    const next = tabs[(tabs.indexOf(tab) + delta + tabs.length) % tabs.length]!;
+    selectTab(next);
+    document.getElementById(`cv-detail-tab-${next}`)?.focus();
+  };
 
   const reload = useCallback(async () => {
     setDetail(await request<Detail>(`/api/cv/postings/${initial.id}`));
@@ -110,7 +138,7 @@ export function PostingDetail({ initial }: { initial: Detail }) {
   const running = isRunning(detail.status);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <Link href="/dashboard/cv?tab=postings" className={`${ghostButton} -ml-2.5 text-muted-foreground`}>
         <ArrowLeft className="size-4" />
         {t('back')}
@@ -118,14 +146,14 @@ export function PostingDetail({ initial }: { initial: Detail }) {
 
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-display-sm font-semibold">
+          <h1 className="text-2xl font-semibold leading-tight [overflow-wrap:anywhere] sm:text-display-sm">
             {detail.kind === 'general' ? t('general') : detail.title || t('untitled')}
           </h1>
-          <p className="mt-1.5 text-sm text-muted-foreground">
+          <p className="mt-1.5 text-base text-muted-foreground [overflow-wrap:anywhere] sm:text-sm">
             {[detail.company, detail.location, detail.lang?.toUpperCase()].filter(Boolean).join(' · ')}
           </p>
         </div>
-        <StatusBadge status={detail.status} />
+        {detail.status !== 'ready' && <StatusBadge status={detail.status} />}
       </header>
 
       {notice && (
@@ -139,6 +167,39 @@ export function PostingDetail({ initial }: { initial: Detail }) {
         </p>
       )}
 
+      <div className="max-w-full overflow-x-auto">
+        <div role="tablist" aria-label={t('tabs.label')} onKeyDown={onTabKey} className="flex w-full min-w-max rounded-full border border-border/60 p-1 sm:inline-flex sm:w-auto">
+          {tabs.map((id) => (
+            <button
+              key={id}
+              id={`cv-detail-tab-${id}`}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              aria-controls={`cv-detail-panel-${id}`}
+              tabIndex={tab === id ? 0 : -1}
+              onClick={() => selectTab(id)}
+              className={`min-h-10 flex-1 whitespace-nowrap rounded-full px-2 text-sm transition sm:min-h-8 sm:px-4 ${
+                tab === id ? 'bg-foreground text-background' : 'hover:bg-accent/40'
+              }`}
+            >
+              {t(`tabs.${id}`)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {detail.kind !== 'general' && (
+        <Panel id="tracking" tab={tab}>
+          <Application postingId={detail.id} />
+        </Panel>
+      )}
+
+      <Panel id="questions" tab={tab}>
+        <Questions postingId={detail.id} />
+      </Panel>
+
+      <Panel id="cv" tab={tab}>
       {running && <Progress detail={detail} />}
 
       {detail.status === 'failed' && detail.errorCode && (
@@ -170,13 +231,11 @@ export function PostingDetail({ initial }: { initial: Detail }) {
       )}
 
       {(cvFiles.length > 0 || attachments.length > 0) && (
-        <section className="glass space-y-3 rounded-2xl p-5">
+        <section className={`${cardClass} space-y-3`}>
           <h2 className="font-semibold">{t('files')}</h2>
           <FileList files={[...cvFiles, ...letterFiles, ...attachments]} />
         </section>
       )}
-
-      <Questions postingId={detail.id} />
 
       {detail.approach && <Report detail={detail} bank={bank} />}
 
@@ -203,6 +262,9 @@ export function PostingDetail({ initial }: { initial: Detail }) {
         />
       )}
 
+      </Panel>
+
+      <Panel id="posting" tab={tab}>
       <PostingFields detail={detail} disabled={busy} onSave={(fields) => act(() => sendJson(`/api/cv/postings/${detail.id}`, 'PATCH', fields), t('saved'))} />
 
       {!running && (
@@ -211,6 +273,16 @@ export function PostingDetail({ initial }: { initial: Detail }) {
           {t('delete')}
         </button>
       )}
+      </Panel>
+    </div>
+  );
+}
+
+/** Todas las pestañas siguen montadas: desmontarlas perdería lo escrito a medias. */
+function Panel({ id, tab, children }: { id: Tab; tab: Tab; children: ReactNode }) {
+  return (
+    <div id={`cv-detail-panel-${id}`} role="tabpanel" aria-labelledby={`cv-detail-tab-${id}`} hidden={tab !== id}>
+      <div className="space-y-4 sm:space-y-6">{children}</div>
     </div>
   );
 }
@@ -226,7 +298,7 @@ function Progress({ detail }: { detail: Detail }) {
           : t('selecting')
         : t('rendering');
   return (
-    <section className="glass flex items-center gap-3 rounded-2xl p-5" aria-live="polite">
+    <section className="glass flex items-center gap-3 rounded-2xl p-4 sm:p-5" aria-live="polite">
       <Loader2 className="size-5 shrink-0 animate-spin text-primary motion-reduce:animate-none" />
       <div>
         <p className="font-medium">{step}</p>
@@ -243,7 +315,7 @@ function FileList({ files }: { files: PostingFile[] }) {
       {files.map((f) => {
         const pdf = f.mime === 'application/pdf';
         return (
-          <li key={f.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm">
+          <li key={f.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-base sm:text-sm">
             <FileText className={`size-4 shrink-0 ${pdf ? 'text-primary' : 'text-muted-foreground'}`} />
             <span className="min-w-0 flex-1 break-all">
               {f.fileName}
@@ -281,7 +353,7 @@ function Report({ detail, bank }: { detail: Detail; bank: BankShape | null }) {
     bank !== null && value !== undefined && !(value in bank[key]);
 
   return (
-    <section className="glass space-y-4 rounded-2xl p-5 text-sm">
+    <section className={`${cardClass} space-y-4 [overflow-wrap:anywhere] ${readingText}`}>
       <h2 className="font-semibold">{t('report')}</h2>
       <div>
         <h3 className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('approach')}</h3>
@@ -346,7 +418,7 @@ function Letter({
 
   if (!detail.letterText) {
     return (
-      <section className="glass flex flex-wrap items-center justify-between gap-3 rounded-2xl p-5 text-sm">
+      <section className={`${cardClass} flex flex-wrap items-center justify-between gap-3 text-base sm:text-sm`}>
         <p className="text-muted-foreground">{detail.postingText ? t('none') : t('noPostingText')}</p>
         {detail.postingText && (
           <button type="button" disabled={disabled} onClick={onGenerate} className={secondaryButton}>
@@ -360,7 +432,7 @@ function Letter({
 
   const dirty = text.trim() !== detail.letterText.trim();
   return (
-    <section className="glass space-y-3 rounded-2xl p-5">
+    <section className={`${cardClass} space-y-3`}>
       <h2 className="font-semibold">{t('title')}</h2>
       <p className="text-sm text-muted-foreground">{t('hint')}</p>
       <textarea value={text} onChange={(e) => setText(e.target.value)} rows={12} className={`${inputClass} resize-y leading-relaxed`} />
@@ -414,7 +486,8 @@ function PostingFields({
   };
 
   return (
-    <section className="glass space-y-3 rounded-2xl p-5 text-sm">
+    <>
+    <section className={`${cardClass} space-y-3 text-base sm:text-sm`}>
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-semibold">{t('title')}</h2>
         {!editing && (
@@ -449,7 +522,7 @@ function PostingFields({
           </div>
         </form>
       ) : (
-        <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-[8rem_1fr]">
+        <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-[8rem_1fr] [&_dd]:mb-2 sm:[&_dd]:mb-0 [&_dt]:text-sm">
           <dt className="text-muted-foreground">{t('created')}</dt>
           <dd>{format.dateTime(new Date(detail.createdAt), { dateStyle: 'medium', timeStyle: 'short' })}</dd>
           {detail.url && (
@@ -457,7 +530,7 @@ function PostingFields({
               <dt className="text-muted-foreground">{t('url')}</dt>
               <dd className="break-all">
                 <a href={detail.url} target="_blank" rel="noreferrer noopener" className="text-primary underline-offset-4 hover:underline">
-                  {detail.url}
+                  <span className="line-clamp-2">{detail.url}</span>
                 </a>
               </dd>
             </>
@@ -476,12 +549,14 @@ function PostingFields({
         </dl>
       )}
 
-      {detail.postingText && (
-        <details>
-          <summary className="cursor-pointer text-muted-foreground">{t('postingText')}</summary>
-          <p className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap leading-relaxed">{detail.postingText}</p>
-        </details>
-      )}
     </section>
+
+    {detail.postingText && (
+      <section className={`${cardClass} space-y-2`}>
+        <h2 className="font-semibold">{t('postingText')}</h2>
+        <FoldedText text={detail.postingText} lines={14} />
+      </section>
+    )}
+    </>
   );
 }

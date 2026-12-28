@@ -1276,6 +1276,38 @@ export const cvQuestions = pgTable(
   ],
 );
 
+export const CV_APPLICATION_STATUSES = [
+  'sent',
+  'received',
+  'in_process',
+  'technical_test',
+  'offer',
+  'rejected',
+  'no_reply',
+] as const;
+
+/** Historial de una candidatura. Su estado es el de la entrada más reciente; sin entradas, sin enviar. */
+export const cvApplicationEvents = pgTable(
+  'cv_application_events',
+  {
+    id: text('id').primaryKey(),
+    postingId: text('posting_id')
+      .notNull()
+      .references(() => cvPostings.id, { onDelete: 'cascade' }),
+    status: text('status', { enum: CV_APPLICATION_STATUSES }).notNull(),
+    happenedOn: date('happened_on').notNull(),
+    note: text('note'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('cv_application_events_posting_idx').on(t.postingId, t.happenedOn, t.createdAt),
+    check(
+      'cv_application_events_status_chk',
+      sql`${t.status} IN ('sent', 'received', 'in_process', 'technical_test', 'offer', 'rejected', 'no_reply')`,
+    ),
+  ],
+);
+
 export const cvApiTokens = pgTable(
   'cv_api_tokens',
   {

@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Loader2, Plus, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
-import { ghostButton, inputClass, primaryButton, type BankBullet, type BankShape, type Selection } from './api';
+import { cardClass, ghostButton, inputClass, primaryButton, type BankBullet, type BankShape, type Selection } from './api';
 
 const CROSS_NOTE_KEY = 'includeCrossProjectNote';
 
@@ -53,7 +53,7 @@ export function SelectionEditor({
 
   if (!open) {
     return (
-      <section className="glass flex flex-wrap items-center justify-between gap-3 rounded-2xl p-5 text-sm">
+      <section className={`${cardClass} flex flex-wrap items-center justify-between gap-3 text-base sm:text-sm`}>
         <p className="text-muted-foreground">{t('intro')}</p>
         <button type="button" onClick={() => setOpen(true)} disabled={!bank} className={ghostButton}>
           {bank ? t('open') : <Loader2 className="size-4 animate-spin" />}
@@ -77,7 +77,7 @@ export function SelectionEditor({
   };
 
   return (
-    <section className="glass space-y-6 rounded-2xl p-5 text-sm">
+    <section className={`${cardClass} space-y-6 text-base sm:text-sm`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">{t('title')}</h2>
         <div className="inline-flex rounded-full border border-border/60 p-1" role="group" aria-label={t('language')}>
@@ -286,8 +286,8 @@ function BulletList({
           {ids.map((id, i) => {
             const b = byId.get(id);
             return (
-              <li key={id} className="flex items-start gap-1 rounded-lg bg-background/40 py-1 pl-2.5 pr-1">
-                <span className="min-w-0 flex-1 py-1 leading-snug">
+              <li key={id} className="flex flex-wrap items-start justify-end gap-1 rounded-lg bg-background/40 py-1 pl-2.5 pr-1 sm:flex-nowrap">
+                <span className="min-w-0 basis-full py-1 leading-snug [overflow-wrap:anywhere] sm:flex-1 sm:basis-auto">
                   {b ? text(b) : id}
                   {b && missing(b) && <span className="ml-1.5 text-xs text-destructive">{t('missingEs')}</span>}
                 </span>
@@ -317,7 +317,7 @@ function BulletList({
           <select
             value=""
             onChange={(e) => e.target.value && onChange([...ids, e.target.value])}
-            className={`${inputClass} py-1.5 text-xs`}
+            className={`${inputClass} py-1.5`}
             aria-label={t('addBullet', { title })}
           >
             <option value="">{t('addBullet', { title })}</option>
@@ -387,7 +387,7 @@ function SkillGroups({
           <select
             value=""
             onChange={(e) => e.target.value && onChange([...value, { id: e.target.value }])}
-            className={`${inputClass} py-1.5 text-xs`}
+            className={`${inputClass} py-1.5`}
             aria-label={t('addSkill')}
           >
             <option value="">{t('addSkill')}</option>

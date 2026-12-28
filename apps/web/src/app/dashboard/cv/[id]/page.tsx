@@ -26,7 +26,7 @@ export default async function CvPostingPage({ params }: Props) {
   // Fechas a texto: lo mismo que devuelve la API que la página consulta después.
   const initial = JSON.parse(JSON.stringify(detail)) as Detail;
   return (
-    <div className="container py-10">
+    <div className="container py-6 sm:py-10">
       <PostingDetail initial={initial} />
     </div>
   );
