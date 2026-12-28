@@ -1,0 +1,2 @@
+# Trae las fotos de prueba (dominio público / CC0): una astronauta y un gato.
+scikit-image==0.25.2

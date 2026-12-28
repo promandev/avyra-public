@@ -316,6 +316,28 @@ services:
       - ./data/pc-power/run:/run/pc-power
       - ./data/pc-power/ssh:/secrets:ro
 
+  # ── Quién sale en los clips ──────────────────────────────────────────────────
+  # Dice si en un clip de cámara hay una persona o una mascota. `app` le manda el
+  # vídeo por la red interna; no conoce las cámaras ni guarda nada, y el clip sólo
+  # pasa por memoria (/tmp es tmpfs). Sin puerto publicado. Si está parado, los
+  # avisos salen como «movimiento».
+  #
+  # Se construye en la Pi, nunca durante un despliegue (ver su README).
+  clip-recognizer:
+    build: ./clip-recognizer
+    restart: unless-stopped
+    logging: *default-logging
+    read_only: true
+    tmpfs:
+      - /tmp:size=48m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Dos de los cuatro núcleos: el panel tiene que seguir respondiendo.
+    cpus: 2
+    mem_limit: 500m
+    networks:
+      - internal
+
   # ── Bóveda de contraseñas ────────────────────────────────────────────────────
   # Vaultwarden: servidor compatible con Bitwarden, así que valen sus apps
   # oficiales (extensión del navegador, móvil con autorrelleno, escritorio).

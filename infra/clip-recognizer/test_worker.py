@@ -1,0 +1,149 @@
+"""Pruebas del servicio con clips sintéticos hechos con fotos públicas.
+
+    python -m unittest -v test_worker     (necesita MODEL_PATH)
+"""
+
+import http.client
+import io
+import json
+import os
+import tempfile
+import threading
+import unittest
+from unittest import mock
+
+import av
+import cv2
+import numpy as np
+from skimage import data
+
+import recognizer as rec
+import server as srv
+
+WIDTH, HEIGHT = 1280, 720
+
+
+def background():
+    noise = np.random.default_rng(7).integers(105, 125, (HEIGHT // 8, WIDTH // 8, 3), dtype=np.uint8)
+    return cv2.resize(noise, (WIDTH, HEIGHT), interpolation=cv2.INTER_CUBIC)
+
+
+def clip(*photos, seconds=8, fps=10, small=False):
+    """MP4 en el que cada foto cruza la imagen; `small` añade la pista de 640×360."""
+    out = io.BytesIO()
+    with av.open(out, 'w', format='mp4') as box:
+        sizes = [(WIDTH, HEIGHT)] + ([(640, 360)] if small else [])
+        streams = []
+        for w, h in sizes:
+            stream = box.add_stream('h264', rate=fps, options={'crf': '20'})
+            codec = stream.codec_context
+            codec.width, codec.height, codec.pix_fmt, codec.gop_size = w, h, 'yuv420p', fps
+            streams.append(stream)
+        base = background()
+        for n in range(seconds * fps):
+            image = base.copy()
+            for k, photo in enumerate(photos):
+                ph, pw = photo.shape[:2]
+                x = 40 + k * 620 + n * 200 // (seconds * fps)
+                image[HEIGHT - ph : HEIGHT, x : x + pw] = photo
+            for stream, size in zip(streams, sizes):
+                frame = av.VideoFrame.from_ndarray(cv2.resize(image, size), format='bgr24')
+                box.mux(stream.encode(frame))
+        for stream in streams:
+            box.mux(stream.encode())
+    return out.getvalue()
+
+
+def photo(image, height):
+    image = cv2.cvtColor(image[..., :3], cv2.COLOR_RGB2BGR)
+    return cv2.resize(image, (round(image.shape[1] * height / image.shape[0]), height), interpolation=cv2.INTER_AREA)
+
+
+PERSON = photo(data.astronaut(), 420)
+CAT = photo(data.chelsea(), 260)
+
+
+class DecideTest(unittest.TestCase):
+    def test_one_blurred_crop_is_not_a_person(self):
+        self.assertEqual(rec.decide([0.9, 0.1], []), (False, False))
+
+    def test_two_crops_are_a_person(self):
+        self.assertEqual(rec.decide([0.7, 0.65, 0.1], [0.0]), (True, False))
+
+    def test_pet_with_a_doubtful_person_stays_unidentified(self):
+        self.assertEqual(rec.decide([0.55, 0.0], [0.9]), (False, False))
+
+    def test_person_and_pet(self):
+        self.assertEqual(rec.decide([0.8, 0.8], [0.8]), (True, True))
+
+    def test_nothing(self):
+        self.assertEqual(rec.decide([], []), (False, False))
+
+
+class ServiceTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = srv.make_server(rec.Recognizer(os.environ['MODEL_PATH']), '127.0.0.1', 0)
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def call(self, method, path, body=None, headers=None):
+        conn = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=60)
+        try:
+            conn.request(method, path, body, headers or {})
+            reply = conn.getresponse()
+            return reply.status, json.loads(reply.read())
+        finally:
+            conn.close()
+
+    def classify(self, body):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(tempfile, 'tempdir', folder):
+            result = self.call('POST', '/classify', body)
+            self.assertEqual(os.listdir(folder), [], 'el clip temporal se ha quedado en disco')
+        return result
+
+    def test_health(self):
+        status, body = self.call('GET', '/health')
+        self.assertEqual((status, body['ok']), (200, True))
+
+    def test_person(self):
+        status, body = self.classify(clip(PERSON))
+        self.assertEqual((status, body['person'], body['pet']), (200, True, False), body)
+
+    def test_pet(self):
+        status, body = self.classify(clip(CAT))
+        self.assertEqual((status, body['person'], body['pet']), (200, False, True), body)
+
+    def test_person_and_pet(self):
+        status, body = self.classify(clip(PERSON, CAT))
+        self.assertEqual((status, body['person'], body['pet']), (200, True, True), body)
+
+    def test_nothing_moving(self):
+        status, body = self.classify(clip(small=True))
+        self.assertEqual((status, body['person'], body['pet'], body['second']), (200, False, False, True), body)
+
+    def test_small_track_is_used_when_the_big_one_finds_nothing(self):
+        with mock.patch.object(rec, 'read_frames', return_value=rec.Frames()):
+            status, body = self.classify(clip(CAT, small=True))
+        self.assertEqual((status, body['pet'], body['second']), (200, True, True), body)
+
+    def test_corrupt_clip(self):
+        self.assertEqual(self.classify(b'this is not a video' * 50)[0], 422)
+
+    def test_bodies_that_are_refused(self):
+        self.assertEqual(self.call('POST', '/classify', headers={'Content-Length': '0'})[0], 400)
+        self.assertEqual(self.call('POST', '/classify', headers={'Content-Length': str(srv.MAX_BODY + 1)})[0], 413)
+        self.assertEqual(self.call('POST', '/other', b'x')[0], 404)
+
+    def test_one_clip_at_a_time(self):
+        busy = self.server.RequestHandlerClass.busy
+        with busy:
+            self.assertEqual(self.call('POST', '/classify', b'x')[0], 503)
+
+
+if __name__ == '__main__':
+    unittest.main()
