@@ -501,8 +501,11 @@ export const cameraMotionEvents = pgTable(
     /** 'motion' | 'sound' | 'human' | 'animal'. Con persona y mascota manda 'human'. */
     type: text('type').notNull().default('motion'),
     clipUrl: text('clip_url').notNull().default(''),
-    /** Vacío: nadie ha mirado el clip (sonidos, tabletas y filas antiguas). */
-    recognition: text('recognition').$type<'pending' | 'done' | 'failed'>(),
+    /**
+     * Vacío: nadie ha mirado el clip (sonidos, tabletas y filas antiguas).
+     * 'light': sólo cambió la luz del día; no avisa ni cuenta como movimiento.
+     */
+    recognition: text('recognition').$type<'pending' | 'done' | 'failed' | 'light'>(),
     hasPerson: boolean('has_person').notNull().default(false),
     hasPet: boolean('has_pet').notNull().default(false),
     /** `<carpeta>/<fichero>` del clip en la SD de la cámara. */

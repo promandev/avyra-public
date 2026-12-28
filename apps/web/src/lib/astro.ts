@@ -165,6 +165,16 @@ export function sunArc(now: Date, lat: number, lon: number, utcOffsetSeconds: nu
 }
 
 /**
+ * Sol cerca del horizonte: es cuando la luz del día hace que una cámara pase de
+ * visión nocturna a normal, o al revés. Dentro de casa ocurre desde el crepúsculo
+ * hasta algo más de una hora con el sol ya fuera.
+ */
+export function nearHorizon(at: Date, lat: number, lon: number): boolean {
+  const altitude = SunCalc.getPosition(at, lat, lon).altitude * DEG;
+  return altitude > -8 && altitude < 12;
+}
+
+/**
  * Trazado SVG de la parte iluminada de la luna, en un círculo de radio `r`
  * centrado en (r, r). El borde exterior es medio círculo del lado iluminado y
  * el terminador, media elipse de semieje |cos(2π·fase)|·r: abombada hacia el

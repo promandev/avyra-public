@@ -10,6 +10,9 @@
  *                  mascota y sin persona (el gato maullando delante de la cámara).
  *  - movimiento  → el clip no se ha podido identificar. Avisa sólo si el episodio
  *                  no tiene ya una persona, una mascota o un sonido.
+ *  - luz         → la cámara pasó de noche a día (o al revés) y no se movió nada
+ *                  más. No avisa ni cuenta como movimiento: lo que venga detrás
+ *                  avisa como si esto no hubiera pasado.
  *  - Como mucho un aviso de cada tipo por episodio.
  *
  * Un episodio es la cadena de detecciones de la misma cámara separadas como
@@ -19,7 +22,14 @@
 
 export type CameraDetectionType = 'motion' | 'sound' | 'human' | 'animal';
 
+/**
+ * Qué tiene de particular un movimiento sin nadie: `light`, sólo cambió la luz del
+ * día; `still`, no se movió nada en todo el clip.
+ */
+export type MotionNote = 'light' | 'still' | null;
+
 export interface PastDetection {
+  /** Un tipo de detección, o 'light' si el clip era un cambio de luz. */
   type: string;
   /** Una persona con una mascota se guarda como persona, pero el episodio tiene las dos. */
   hasPet?: boolean;
@@ -64,6 +74,7 @@ export function decideCameraAlert(
   type: CameraDetectionType,
   history: PastDetection[],
   now: Date,
+  note: MotionNote = null,
 ): AlertDecision {
   const episode = episodeTypes(history, now);
 
@@ -86,5 +97,7 @@ export function decideCameraAlert(
   if (episode.has('animal')) return silent('clip de una mascota');
   if (episode.has('sound')) return silent('clip de un sonido ya avisado');
   if (episode.has('motion')) return silent('movimiento ya avisado en este episodio');
+  if (note === 'light') return silent('cambio de luz del día');
+  if (note === 'still' && episode.has('light')) return silent('nada se mueve tras el cambio de luz');
   return alert('movimiento sin identificar');
 }

@@ -8,12 +8,22 @@ import {
   moonInfo,
   moonLitPath,
   moonPhaseKey,
+  nearHorizon,
   sunArc,
 } from './astro.ts';
 
 // Madrid aproximado y Sídney aproximado: ciudades genéricas, no la casa.
 const MADRID = { lat: 40.42, lon: -3.7 };
 const SYDNEY = { lat: -33.87, lon: 151.21 };
+
+test('amanecer y anochecer, pero no mediodía ni noche cerrada', () => {
+  const near = (iso: string) => nearHorizon(new Date(iso), MADRID.lat, MADRID.lon);
+  assert.equal(near('2026-12-28T07:50:00Z'), true);
+  assert.equal(near('2026-12-28T17:10:00Z'), true);
+  assert.equal(near('2026-12-28T12:30:00Z'), false);
+  assert.equal(near('2026-12-28T19:25:00Z'), false);
+  assert.equal(near('2026-12-28T03:00:00Z'), false);
+});
 
 test('el día local se cuenta desde la medianoche del hogar, no la del servidor', () => {
   // 23:30 UTC del 21 son las 00:30 del 22 en Madrid (UTC+1).

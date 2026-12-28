@@ -12,7 +12,7 @@ import {
   type PendingClip,
 } from './clip-queue.ts';
 
-type Row = PendingClip & { open: boolean; type: CameraDetectionType; hasPet: boolean };
+type Row = PendingClip & { open: boolean; type: CameraDetectionType; hasPet: boolean; light?: boolean };
 
 /** Una casa de mentira: SD, base de datos y reconocedor en memoria. */
 function house(start: string) {
@@ -25,6 +25,7 @@ function house(start: string) {
     seen: {} as Record<string, ClassifyResult>,
     cameraUp: true,
     workerUp: true,
+    twilight: true,
     asked: [] as string[],
     listed: [] as string[],
     alerts: [] as string[],
@@ -65,14 +66,16 @@ function house(start: string) {
       h.asked.push(ref);
       return h.seen[ref] ?? { ok: true, seen: { person: false, pet: false } };
     },
-    finish: async (id, type, seen) => {
+    twilight: async () => h.twilight,
+    finish: async (id, type, seen, light) => {
       const row = rows.find((r) => r.id === id);
       if (!row?.open) return false;
-      Object.assign(row, { open: false, type, hasPet: seen?.pet ?? false });
+      Object.assign(row, { open: false, type, hasPet: seen?.pet ?? false, light });
       return true;
     },
     history: async (deviceId, since, exceptId): Promise<PastDetection[]> =>
-      rows.filter((r) => !r.open && r.deviceId === deviceId && r.id !== exceptId && r.occurredAt >= since),
+      rows.filter((r) => !r.open && r.deviceId === deviceId && r.id !== exceptId && r.occurredAt >= since)
+        .map((r) => ({ ...r, type: r.light ? 'light' : r.type })),
     alert: async (_row, type, decision) => { if (decision.notify) h.alerts.push(`${type}:${decision.audience}`); },
     problem: (_id, message) => { h.problems.push(message); },
   };
@@ -100,6 +103,34 @@ test('a cat eating is stored as a pet at the time of its clip', async () => {
   assert.deepEqual(h.types(), ['animal']);
   assert.equal(h.rows[0]!.occurredAt.toISOString(), '2026-12-28T19:30:05.000Z');
   assert.deepEqual(h.alerts, ['animal:pets']);
+});
+
+test('daybreak is silent, the still clip after it too, and a later movement alerts', async () => {
+  const { h, deps } = house('2026-12-28T07:51:14Z');
+  const [dawn, still, moved] = ['50M21S39', '51M00S60', '52M00S60'].map((n) => `2026Y12M28D07H/E1${n}.mp4`) as [string, string, string];
+  h.seen[dawn] = { ok: true, seen: { person: false, pet: false, light: true } };
+  h.seen[still] = { ok: true, seen: { person: false, pet: false, still: true } };
+  for (const clip of [dawn, still]) {
+    h.clips.push(clip);
+    h.webhook();
+    await drainClips(deps);
+    h.wait(60_000);
+  }
+  assert.deepEqual(h.alerts, []);
+  h.clips.push(moved);
+  h.webhook();
+  await drainClips(deps);
+  assert.deepEqual(h.alerts, ['motion:all']);
+});
+
+test('a lamp turned on at night alerts', async () => {
+  const { h, deps } = house('2026-12-28T19:26:10Z');
+  h.twilight = false;
+  h.clips = [`${dir}/E125M00S60.mp4`];
+  h.seen[h.clips[0]!] = { ok: true, seen: { person: false, pet: false, light: true } };
+  h.webhook();
+  await drainClips(deps);
+  assert.deepEqual(h.alerts, ['motion:all']);
 });
 
 test('one webhook for several clips stores one detection per clip, oldest first', async () => {

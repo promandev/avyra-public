@@ -46,6 +46,14 @@ test('the pet that came with a person belongs to the episode', () => {
   assert.equal(decideCameraAlert('animal', past(['human', 0]), at(1)).audience, 'pets');
 });
 
+test('daylight changing is silent and does not hide what comes next', () => {
+  assert.equal(decideCameraAlert('motion', [], at(0), 'light').notify, false);
+  assert.equal(decideCameraAlert('motion', past(['light', 0]), at(1), 'still').notify, false);
+  assert.equal(decideCameraAlert('motion', past(['light', 0]), at(1)).notify, true);
+  assert.equal(decideCameraAlert('human', past(['light', 0]), at(1), 'light').notify, true);
+  assert.equal(decideCameraAlert('motion', [], at(0), 'still').notify, true);
+});
+
 test('later detections do not count', () => {
   assert.equal(decideCameraAlert('human', past(['human', 5]), at(1)).notify, true);
 });

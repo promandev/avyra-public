@@ -80,6 +80,11 @@ async function geocode(query: string): Promise<Geo | null> {
   }
 }
 
+/** Dónde está la casa, para calcular el sol. `null` si no se puede saber. */
+export async function coordinatesOf(location: string): Promise<{ lat: number; lon: number } | null> {
+  return geocode(location);
+}
+
 // ─── Forecast via Open-Meteo (free, no API key) ────────────────────────────
 
 /**

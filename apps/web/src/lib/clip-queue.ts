@@ -18,6 +18,7 @@ import {
   EPISODE_LOOKBACK_MS,
   type AlertDecision,
   type CameraDetectionType,
+  type MotionNote,
   type PastDetection,
 } from './camera-alert-policy.ts';
 
@@ -45,6 +46,10 @@ export interface PendingClip {
 export interface Recognized {
   person: boolean;
   pet: boolean;
+  /** La cámara cambió entre infrarrojo y color, y no se movió nada más. */
+  light?: boolean;
+  /** No se movió nada en todo el clip. */
+  still?: boolean;
 }
 
 /** `retry`: puede salir a la próxima. `bad`: este clip no se podrá leer nunca. */
@@ -62,8 +67,10 @@ export interface ClipQueueDeps {
   add(from: PendingClip, clip: ClipFile): Promise<void>;
   discard(id: string): Promise<void>;
   classify(deviceId: string, clipRef: string): Promise<ClassifyResult>;
+  /** ¿Está amaneciendo o anocheciendo en casa? `false` si no se sabe. */
+  twilight(deviceId: string, at: Date): Promise<boolean>;
   /** Cierra la fila sólo si seguía pendiente; `false` si otro se adelantó. */
-  finish(id: string, type: CameraDetectionType, seen: Recognized | null): Promise<boolean>;
+  finish(id: string, type: CameraDetectionType, seen: Recognized | null, light: boolean): Promise<boolean>;
   /** Detecciones ya cerradas de esa cámara desde esa hora. */
   history(deviceId: string, since: Date, exceptId: string): Promise<PastDetection[]>;
   alert(row: PendingClip, type: CameraDetectionType, decision: AlertDecision): Promise<void>;
@@ -120,8 +127,16 @@ async function close(row: PendingClip, seen: Recognized | null, deps: ClipQueueD
   // El final del clip: un ruido durante la grabación es del mismo episodio.
   const at = (row.clipRef && parseClipRef(row.clipRef)?.end) || row.occurredAt;
   const history = await deps.history(row.deviceId, new Date(at.getTime() - EPISODE_LOOKBACK_MS), row.id);
-  const decision = decideCameraAlert(type, history, at);
-  if (!(await deps.finish(row.id, type, seen))) return;
+  let note: MotionNote = null;
+  if (type === 'motion' && seen?.light) {
+    // Encender una lámpara de noche hace lo mismo, y con la casa vacía hay que avisar.
+    if (await deps.twilight(row.deviceId, at)) note = 'light';
+  } else if (type === 'motion' && seen?.still) {
+    note = 'still';
+  }
+  const decision = decideCameraAlert(type, history, at, note);
+  const light = note === 'light' || (note === 'still' && episodeTypes(history, at).has('light'));
+  if (!(await deps.finish(row.id, type, seen, light))) return;
   await deps.alert(row, type, decision);
 }
 

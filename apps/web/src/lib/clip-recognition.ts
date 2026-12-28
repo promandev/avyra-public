@@ -1,8 +1,9 @@
 import 'server-only';
 import { and, asc, eq, gte, inArray, isNull, ne, or } from 'drizzle-orm';
 
-import { cameraMotionEvents, cameras, devices, getDb } from '@pradomotica/db';
+import { cameraMotionEvents, cameras, devices, getDb, households } from '@pradomotica/db';
 import { TABLET_CAMERA_MODEL } from './camera-access';
+import { nearHorizon } from './astro';
 import type { AlertDecision, CameraDetectionType } from './camera-alert-policy';
 import { cameraHttpBase, keepGenericMotion } from './camera-detection';
 import { cameraFetchBuffer, cameraFetchJsonResult } from './camera-fetch';
@@ -18,6 +19,7 @@ import { decrypt } from './crypto';
 import { logEvent } from './event-log';
 import { newId } from './id';
 import { sendPushToHousehold } from './push';
+import { coordinatesOf } from './weather';
 
 /** Contenedor `clip-recognizer`. No hace falta configurarlo: sin él, los avisos salen como movimiento. */
 const WORKER_URL = process.env.CLIP_RECOGNIZER_URL || 'http://clip-recognizer:8092';
@@ -71,9 +73,17 @@ async function classify(deviceId: string, clipRef: string): Promise<ClassifyResu
       await res.body?.cancel().catch(() => undefined);
       return { ok: false, retry: res.status === 503, error: `Reconocedor: HTTP ${res.status}` };
     }
-    const seen = (await res.json()) as { person?: unknown; pet?: unknown };
+    const seen = (await res.json()) as Record<'person' | 'pet' | 'light' | 'still', unknown>;
     console.log(`[clips] ${deviceId.slice(-6)} ${clipRef} ${JSON.stringify(seen)}`);
-    return { ok: true, seen: { person: seen.person === true, pet: seen.pet === true } };
+    return {
+      ok: true,
+      seen: {
+        person: seen.person === true,
+        pet: seen.pet === true,
+        light: seen.light === true,
+        still: seen.still === true,
+      },
+    };
   } catch (err) {
     const cause = err instanceof Error ? ((err.cause as { code?: string })?.code ?? err.name) : 'error';
     return { ok: false, retry: true, error: `Reconocedor: ${cause}` };
@@ -119,9 +129,10 @@ export async function sendCameraAlert(
 
 /** Detecciones de una cámara desde esa hora, sin las que aún esperan a que se mire su clip. */
 export async function closedDetections(deviceId: string, since: Date, exceptId?: string) {
-  return getDb()
+  const rows = await getDb()
     .select({
       type: cameraMotionEvents.type,
+      recognition: cameraMotionEvents.recognition,
       hasPet: cameraMotionEvents.hasPet,
       occurredAt: cameraMotionEvents.occurredAt,
     })
@@ -134,6 +145,18 @@ export async function closedDetections(deviceId: string, since: Date, exceptId?:
         exceptId ? ne(cameraMotionEvents.id, exceptId) : undefined,
       ),
     );
+  return rows.map(({ recognition, ...row }) => (recognition === 'light' ? { ...row, type: 'light' } : row));
+}
+
+async function twilight(deviceId: string, at: Date): Promise<boolean> {
+  const [home] = await getDb()
+    .select({ address: households.address })
+    .from(devices)
+    .innerJoin(households, eq(households.id, devices.householdId))
+    .where(eq(devices.id, deviceId))
+    .limit(1);
+  const place = home?.address ? await coordinatesOf(home.address) : null;
+  return place ? nearHorizon(at, place.lat, place.lon) : false;
 }
 
 const deps: ClipQueueDeps = {
@@ -200,12 +223,13 @@ const deps: ClipQueueDeps = {
     await getDb().delete(cameraMotionEvents).where(eq(cameraMotionEvents.id, id));
   },
   classify,
-  async finish(id, type, seen) {
+  twilight,
+  async finish(id, type, seen, light) {
     const closed = await getDb()
       .update(cameraMotionEvents)
       .set({
         type,
-        recognition: seen ? 'done' : 'failed',
+        recognition: light ? 'light' : seen ? 'done' : 'failed',
         hasPerson: seen?.person ?? false,
         hasPet: seen?.pet ?? false,
       })
