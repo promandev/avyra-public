@@ -28,8 +28,9 @@ def background():
     return cv2.resize(noise, (WIDTH, HEIGHT), interpolation=cv2.INTER_CUBIC)
 
 
-def clip(*photos, seconds=8, fps=10, small=False):
-    """MP4 en el que cada foto cruza la imagen; `small` añade la pista de 640×360."""
+def clip(*photos, seconds=8, fps=10, small=False, night=0):
+    """MP4 en el que cada foto cruza la imagen; `small` añade la pista de 640×360
+    y `night`, tantos segundos de infrarrojo al principio."""
     out = io.BytesIO()
     with av.open(out, 'w', format='mp4') as box:
         sizes = [(WIDTH, HEIGHT)] + ([(640, 360)] if small else [])
@@ -46,8 +47,13 @@ def clip(*photos, seconds=8, fps=10, small=False):
                 ph, pw = photo.shape[:2]
                 x = 40 + k * 620 + n * 200 // (seconds * fps)
                 image[HEIGHT - ph : HEIGHT, x : x + pw] = photo
+            infrared = n < night * fps
+            if night and not infrared:
+                image[..., :2] = image[..., :2] // 2
             for stream, size in zip(streams, sizes):
                 frame = av.VideoFrame.from_ndarray(cv2.resize(image, size), format='bgr24')
+                if infrared:
+                    frame = frame.reformat(format='gray').reformat(format='yuv420p')
                 box.mux(stream.encode(frame))
         for stream in streams:
             box.mux(stream.encode())
@@ -78,6 +84,22 @@ class DecideTest(unittest.TestCase):
 
     def test_nothing(self):
         self.assertEqual(rec.decide([], []), (False, False))
+
+
+class SamePetTest(unittest.TestCase):
+    CAT = (0.65, 0.68, 0.06, 0.21)
+
+    def test_a_cat_seen_from_behind(self):
+        self.assertTrue(rec.is_that_pet((0.66, 0.69, 0.06, 0.20), [(0.82, self.CAT)]))
+
+    def test_someone_bending_over_the_cat(self):
+        self.assertFalse(rec.is_that_pet((0.60, 0.40, 0.15, 0.50), [(0.82, self.CAT)]))
+
+    def test_someone_small_in_another_place(self):
+        self.assertFalse(rec.is_that_pet((0.05, 0.30, 0.06, 0.21), [(0.82, self.CAT)]))
+
+    def test_a_doubtful_cat_explains_nothing(self):
+        self.assertFalse(rec.is_that_pet(self.CAT, [(0.35, self.CAT)]))
 
 
 class ServiceTest(unittest.TestCase):
@@ -125,6 +147,20 @@ class ServiceTest(unittest.TestCase):
     def test_nothing_moving(self):
         status, body = self.classify(clip(small=True))
         self.assertEqual((status, body['person'], body['pet'], body['second']), (200, False, False, True), body)
+        self.assertEqual((body['still'], body['light']), (True, False), body)
+
+    def test_daybreak(self):
+        body = self.classify(clip(small=True, seconds=16, night=5))[1]
+        self.assertEqual((body['person'], body['pet'], body['light'], body['still']), (False, False, True, False), body)
+
+    def test_someone_walks_in_as_the_light_changes(self):
+        body = self.classify(clip(PERSON, small=True, seconds=16, night=5))[1]
+        self.assertEqual((body['person'], body['light']), (True, False), body)
+
+    def test_something_unknown_moves_as_the_light_changes(self):
+        ball = np.full((160, 160, 3), 250, np.uint8)
+        body = self.classify(clip(ball, small=True, seconds=16, night=5))[1]
+        self.assertEqual((body['person'], body['light'], body['still']), (False, False, False), body)
 
     def test_small_track_is_used_when_the_big_one_finds_nothing(self):
         with mock.patch.object(rec, 'read_frames', return_value=rec.Frames()):

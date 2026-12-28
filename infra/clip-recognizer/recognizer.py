@@ -44,6 +44,23 @@ PET_MIN = 0.20
 # Con una mascota clara, una persona por debajo de PERSON_MIN pero por encima de
 # esto deja el clip sin identificar: callar a una persona es peor que avisar de más.
 PERSON_DOUBT = 0.50
+# Un gato de espaldas en el comedero llega a 0,8 de persona. Si en ese mismo sitio, y
+# con un tamaño parecido, otros fotogramas dejan claro que hay una mascota, es ella.
+# El tamaño a secas no vale: una persona asomada a una puerta sale igual de pequeña.
+SAME_PET_MIN = 0.50
+SAME_PET_OVERLAP = 0.5
+SAME_PET_SIZE = 1.6
+
+# De noche la cámara graba en infrarrojo, sin nada de color. Al pasar a color (o al
+# revés) cambia toda la imagen y la cámara lo toma por movimiento.
+INFRARED_COLOR = 1.5
+# Fotogramas de la pista pequeña que tarda en asentarse la imagen tras el cambio.
+SETTLE = 12
+# La luz ya va cambiando un poco antes del salto.
+UNSETTLE = 4
+# Un tramo más corto no dice nada; en total hacen falta 5 segundos de imagen quieta.
+MIN_PART = 12
+MIN_STILL = 20
 
 COCO_PERSON = 0
 COCO_PETS = (15, 16)  # gato, perro
@@ -59,6 +76,7 @@ class Frames:
     def __init__(self):
         self.small = []
         self.packed = []
+        self.infrared = []
         self.width = self.height = 0
 
     def __len__(self):
@@ -66,9 +84,18 @@ class Frames:
 
     def add(self, image):
         self.height, self.width = image.shape[:2]
-        gray = cv2.cvtColor(cv2.resize(image, SMALL, interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
+        reduced = cv2.resize(image, SMALL, interpolation=cv2.INTER_AREA)
+        self.infrared.append(float(np.ptp(reduced, axis=2).mean()) < INFRARED_COLOR)
+        gray = cv2.cvtColor(reduced, cv2.COLOR_BGR2GRAY)
         self.small.append(cv2.GaussianBlur(gray, (5, 5), 0))
         self.packed.append(cv2.imencode('.jpg', image, [cv2.IMWRITE_JPEG_QUALITY, 95])[1])
+
+    def part(self, start, end):
+        """Sólo ese tramo, para buscar movimiento en él."""
+        out = Frames()
+        out.small, out.packed = self.small[start:end], self.packed[start:end]
+        out.width, out.height = self.width, self.height
+        return out
 
     def __getitem__(self, index):
         return cv2.imdecode(self.packed[index], cv2.IMREAD_COLOR)
@@ -175,7 +202,35 @@ def overlap(a, b):
     bx, by, bw, bh = b
     ix = max(0, min(ax + aw, bx + bw) - max(ax, bx))
     iy = max(0, min(ay + ah, by + bh) - max(ay, by))
-    return ix * iy / max(1.0, aw * ah)
+    return ix * iy / (aw * ah) if aw * ah > 0 else 0.0
+
+
+def only_light_changed(frames):
+    """La cámara pasó de infrarrojo a color, o al revés, y no se movió nada más.
+
+    Se mira cada tramo por separado, contra su propio fondo. Si no queda bastante
+    imagen quieta para comprobarlo, cuenta como que sí se movió algo: ante la duda, avisa.
+    """
+    cuts = [i for i in range(1, len(frames)) if frames.infrared[i] != frames.infrared[i - 1]]
+    if not cuts:
+        return False
+    starts = [0] + [i + SETTLE for i in cuts]
+    ends = [i - UNSETTLE for i in cuts] + [len(frames)]
+    parts = [(start, end) for start, end in zip(starts, ends) if end - start >= MIN_PART]
+    if sum(end - start for start, end in parts) < MIN_STILL:
+        return False
+    return not any(moving_areas(frames.part(start, end)) for start, end in parts)
+
+
+def is_that_pet(person, pets):
+    """La supuesta persona está donde una mascota clara y no es mucho mayor que ella."""
+    return any(
+        score >= SAME_PET_MIN
+        and overlap(person, box) >= SAME_PET_OVERLAP
+        and person[2] <= SAME_PET_SIZE * box[2]
+        and person[3] <= SAME_PET_SIZE * box[3]
+        for score, box in pets
+    )
 
 
 def decide(person_scores, pet_scores):
@@ -230,7 +285,7 @@ class Recognizer:
         return boxes, scores[:, COCO_PERSON], scores[:, COCO_PETS].max(axis=1)
 
     def scan(self, frames, gap=0):
-        """Confianza de persona y de mascota en cada recorte."""
+        """(confianza, recuadro en la imagen, de 0 a 1) de persona y de mascota en cada recorte."""
         persons, pets = [], []
         for index, moving in moving_areas(frames, gap):
             image, (left, top) = crop_around(frames[index], moving)
@@ -242,30 +297,49 @@ class Recognizer:
                     # Lo que no se ha movido no cuenta: una figura con forma humana
                     # en una estantería saldría como persona en todos los clips.
                     if overlap(boxes[k], area) >= 0.3:
-                        return float(scores[k])
-                return 0.0
+                        x, y, w, h = boxes[k]
+                        size = (frames.width, frames.height)
+                        return float(scores[k]), ((x + left) / size[0], (y + top) / size[1], w / size[0], h / size[1])
+                return 0.0, (0, 0, 0, 0)
 
             persons.append(best(person))
             pets.append(best(pet))
         return persons, pets
 
     def classify(self, path):
+        seen = []
+
+        def judge(frames, gap=0):
+            persons, pets = self.scan(frames, gap)
+            seen.extend(pets)
+            person_scores = [
+                0.0 if score >= PERSON_DOUBT and is_that_pet(box, seen) else score for score, box in persons
+            ]
+            return person_scores, [score for score, _ in pets]
+
         frames = read_frames(path)
-        persons, pets = self.scan(frames)
+        persons, pets = judge(frames)
         is_person, is_pet = decide(persons, pets)
         second = not is_person and not is_pet
+        light = still = False
         if second:
             # Cada pista decide por su cuenta: sumar sus recortes daba personas falsas.
             top = max(persons, default=0.0)
+            moved = bool(persons)
             del frames
             frames = read_small_frames(path)
-            persons, pets = self.scan(frames, gap=4)
+            persons, pets = judge(frames, gap=4)
+            still = len(frames) > 0 and not moved and not persons
             is_person, is_pet = decide(persons, pets)
             if is_pet and not is_person and top >= PERSON_DOUBT:
                 is_pet = False
+            if not is_person and not is_pet and max([top, *persons]) < PERSON_DOUBT:
+                light = only_light_changed(frames)
         return {
             'person': is_person,
             'pet': is_pet,
+            'light': light,
+            'still': still,
             'personScore': round(sorted(persons, reverse=True)[1], 3) if len(persons) > 1 else 0.0,
             'petScore': round(max(pets, default=0.0), 3),
             'second': second,
