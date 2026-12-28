@@ -1,7 +1,7 @@
 import { getTranslations } from 'next-intl/server';
 
 import { cvRuntime } from '@/lib/cv/runtime';
-import { getCurrentBankRow } from '@/lib/cv/store';
+import { getCurrentBankRow, listGenericCvs } from '@/lib/cv/store';
 import { getSuperAdminSession } from '@/lib/super-admin';
 import { PageHeader } from '../_components/page-header';
 import { CvClient, type WorkerProblem } from './_components/cv-client';
@@ -17,7 +17,11 @@ export default async function CvPage() {
   const t = await getTranslations('cv');
   const session = await getSuperAdminSession();
   const userId = session?.user?.id ?? '';
-  const [health, bank] = await Promise.all([cvRuntime().worker.health(), getCurrentBankRow(userId)]);
+  const [health, bank, genericCvs] = await Promise.all([
+    cvRuntime().worker.health(),
+    getCurrentBankRow(userId),
+    listGenericCvs(userId),
+  ]);
   const workerProblem: WorkerProblem = !health.ok
     ? health.code === 'not_configured'
       ? 'not_configured'
@@ -29,7 +33,7 @@ export default async function CvPage() {
   return (
     <div className="container py-10">
       <PageHeader title={t('title')} />
-      <CvClient workerProblem={workerProblem} hasBank={bank !== null} />
+      <CvClient workerProblem={workerProblem} hasBank={bank !== null} genericCvs={genericCvs} />
     </div>
   );
 }

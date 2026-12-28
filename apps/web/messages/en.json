@@ -1650,6 +1650,16 @@
       "unreachable": "The résumé generator is not responding. Postings stay queued and run when it is back.",
       "no_token": "The generator has no Claude Code token (CLAUDE_CODE_OAUTH_TOKEN). Postings will fail until you add it."
     },
+    "generic": {
+      "title": "Generic CV",
+      "lang": {
+        "es": "Spanish",
+        "en": "English"
+      },
+      "download": "Download the generic CV in {language}",
+      "edit": "Edit the generic CV in {language}",
+      "preparing": "Preparing the PDF…"
+    },
     "tabs": {
       "new": "New posting",
       "postings": "Postings",
@@ -1693,6 +1703,7 @@
       "missing_translation": "A bank item is missing its Spanish translation.",
       "interrupted": "The server restarted while generating.",
       "invalid_selection": "The selection has items that are not in the current bank.",
+      "empty_selection": "This generic CV has no content left. Edit it before downloading it.",
       "not_ready": "The posting is still being generated.",
       "not_found": "It does not exist or was deleted.",
       "invalid_request": "Invalid data.",
@@ -1720,6 +1731,7 @@
         "not_sent": "Not sent",
         "active": "Active",
         "closed": "Closed",
+        "archived": "Archived",
         "empty": "No postings match this filter."
       }
     },

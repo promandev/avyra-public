@@ -1650,6 +1650,16 @@
       "unreachable": "Le générateur de CV ne répond pas. Les offres restent en file et seront traitées à son retour.",
       "no_token": "Le générateur n'a pas de jeton Claude Code (CLAUDE_CODE_OAUTH_TOKEN). Les offres échoueront tant qu'il manque."
     },
+    "generic": {
+      "title": "CV générique",
+      "lang": {
+        "es": "Espagnol",
+        "en": "Anglais"
+      },
+      "download": "Télécharger le CV générique en {language}",
+      "edit": "Modifier le CV générique en {language}",
+      "preparing": "Préparation du PDF…"
+    },
     "tabs": {
       "new": "Nouvelle offre",
       "postings": "Offres",
@@ -1693,6 +1703,7 @@
       "missing_translation": "Un élément de la banque n'a pas de traduction en espagnol.",
       "interrupted": "Le serveur a redémarré pendant la génération.",
       "invalid_selection": "La sélection contient des éléments absents de la banque actuelle.",
+      "empty_selection": "Ce CV générique n’a plus de contenu. Modifiez-le avant de le télécharger.",
       "not_ready": "L'offre est encore en cours de génération.",
       "not_found": "Introuvable ou déjà supprimé.",
       "invalid_request": "Données invalides.",
@@ -1720,6 +1731,7 @@
         "not_sent": "Non envoyées",
         "active": "Actives",
         "closed": "Clôturées",
+        "archived": "Archivées",
         "empty": "Aucune offre dans ce filtre."
       }
     },

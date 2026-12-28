@@ -1650,6 +1650,16 @@
       "unreachable": "El generador de CV no responde. Las ofertas se quedan en cola y se procesan cuando vuelva.",
       "no_token": "Falta el token de Claude Code en el generador (CLAUDE_CODE_OAUTH_TOKEN). Las ofertas fallarán hasta que lo añadas."
     },
+    "generic": {
+      "title": "CV genérico",
+      "lang": {
+        "es": "Español",
+        "en": "Inglés"
+      },
+      "download": "Descargar el CV genérico en {language}",
+      "edit": "Editar el CV genérico en {language}",
+      "preparing": "Preparando el PDF…"
+    },
     "tabs": {
       "new": "Nueva oferta",
       "postings": "Ofertas",
@@ -1693,6 +1703,7 @@
       "missing_translation": "Falta la traducción al español de un elemento del banco.",
       "interrupted": "El servidor se reinició mientras se generaba.",
       "invalid_selection": "La selección tiene elementos que no existen en el banco actual.",
+      "empty_selection": "Este CV genérico se ha quedado sin contenido. Edítalo antes de descargarlo.",
       "not_ready": "La oferta todavía se está generando.",
       "not_found": "No existe o ya se ha borrado.",
       "invalid_request": "Datos no válidos.",
@@ -1720,6 +1731,7 @@
         "not_sent": "Sin enviar",
         "active": "Activas",
         "closed": "Cerradas",
+        "archived": "Archivadas",
         "empty": "No hay ofertas en este filtro."
       }
     },

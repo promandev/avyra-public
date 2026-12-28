@@ -153,6 +153,53 @@ export function validateSelection(bank: CvBank, value: unknown): string[] {
   return errors;
 }
 
+/**
+ * Quita de una selección guardada lo que ya no está en el banco. Un titular o
+ * resumen que era una variante borrada vuelve a la de por defecto: sin espacios
+ * es un id, no un texto adaptado.
+ */
+export function pruneSelection(bank: CvBank, sel: CvSelection): CvSelection {
+  const out: CvSelection = { ...sel };
+  for (const [key, base] of [['headline', 'headlineVariants'], ['summary', 'summaryVariants']] as const) {
+    const choice = sel[key];
+    if (choice !== undefined && !/\s/.test(choice.trim()) && !isVariant(bank, base, choice)) delete out[key];
+  }
+  if (sel.experience) {
+    out.experience = {};
+    for (const [companyId, company] of Object.entries(sel.experience)) {
+      const job = bank.experience.find((j) => j.id === companyId);
+      if (!job) continue;
+      if (!company) {
+        out.experience[companyId] = company;
+        continue;
+      }
+      const kept: CompanySelection = {};
+      for (const [key, value] of Object.entries(company)) {
+        if (key === CROSS_NOTE_KEY && typeof value === 'boolean') kept.includeCrossProjectNote = value;
+        if (!Array.isArray(value)) continue;
+        const project = job.projects.find((p) => p.id === key);
+        const ids = value.filter((id) => project?.bullets.some((b) => b.id === id));
+        // Una lista vacía de antes se respeta; una que se vacía ahora sobra.
+        if (project && (ids.length || !value.length)) kept[key] = ids;
+      }
+      out.experience[companyId] = kept;
+    }
+  }
+  if (sel.personalProject) {
+    out.personalProject = sel.personalProject.filter((id) => bank.personalProject.bullets.some((b) => b.id === id));
+  }
+  if (sel.skills) {
+    out.skills = sel.skills.flatMap((entry) => {
+      const group = bank.skillGroups.find((g) => g.id === entry.id);
+      if (!group) return [];
+      if (!entry.items) return [entry];
+      const items = entry.items.filter((item) => group.items.includes(item));
+      return items.length || !entry.items.length ? [{ ...entry, items }] : [];
+    });
+  }
+  return out;
+}
+
 /** Cuántos bullets lleva la selección (para la lista de ofertas y los tests). */
 export function selectedBulletCount(sel: CvSelection): number {
   let n = sel.personalProject?.length ?? 0;

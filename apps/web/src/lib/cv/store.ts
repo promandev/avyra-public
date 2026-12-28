@@ -5,10 +5,11 @@ import { cvApplicationEvents, cvBankVersions, cvFiles, cvPostings, cvQuestions, 
 import { newId } from '../id';
 import { newestFirst, type ApplicationEntry, type ApplicationMark, type NewApplicationEntry } from './application';
 import { parseBank, validateBank, type BankWarning, type CvBank } from './bank';
+import { GENERIC_SLUGS, type StoredGeneric } from './generic';
 import type { CvJob, CvJobStore, GeneratedFile, JobOutcome } from './jobs';
 import { postingSlug } from './naming';
 import { MAX_QUESTION_HISTORY } from './prompt';
-import type { CvSelection } from './selection';
+import type { CvLang, CvSelection } from './selection';
 import { classifyChange, FIRST_LABEL, labelOf, nextLabel } from './version-label';
 
 /**
@@ -245,6 +246,7 @@ export async function createPosting(userId: string, input: NewPostingInput): Pro
   return id;
 }
 
+/** Sólo ofertas: los CV generales no son de ninguna y se ofrecen aparte. */
 export async function listPostings(userId: string) {
   const db = getDb();
   const marks = await listApplicationMarks(userId);
@@ -263,9 +265,44 @@ export async function listPostings(userId: string) {
       hasCvPdf: sql<boolean>`exists (select 1 from ${cvFiles} where ${cvFiles.postingId} = ${cvPostings.id} and ${cvFiles.kind} = 'cv_pdf')`,
     })
     .from(cvPostings)
-    .where(eq(cvPostings.userId, userId))
+    .where(and(eq(cvPostings.userId, userId), eq(cvPostings.kind, 'posting')))
     .orderBy(desc(cvPostings.createdAt));
   return rows.map((row) => ({ ...row, application: marks.get(row.id) ?? [] }));
+}
+
+const isGeneric = (userId: string) =>
+  and(
+    eq(cvPostings.userId, userId),
+    eq(cvPostings.kind, 'general'),
+    sql`jsonb_typeof(${cvPostings.selection}) = 'object'`,
+  );
+
+/** Idiomas con CV genérico y la oferta-soporte donde se edita cada uno. */
+export async function listGenericCvs(userId: string): Promise<{ lang: CvLang; id: string }[]> {
+  const rows = await getDb()
+    .select({ id: cvPostings.id, slug: cvPostings.slug })
+    .from(cvPostings)
+    .where(and(isGeneric(userId), inArray(cvPostings.slug, Object.values(GENERIC_SLUGS))));
+  return (['es', 'en'] as const).flatMap((lang) => {
+    const row = rows.find((r) => r.slug === GENERIC_SLUGS[lang]);
+    return row ? [{ lang, id: row.id }] : [];
+  });
+}
+
+export async function getGenericCv(userId: string, lang: CvLang): Promise<StoredGeneric | null> {
+  const db = getDb();
+  const [row] = await db
+    .select({ id: cvPostings.id, status: cvPostings.status, selection: cvPostings.selection, bankVersion: cvPostings.bankVersion })
+    .from(cvPostings)
+    .where(and(isGeneric(userId), eq(cvPostings.slug, GENERIC_SLUGS[lang])))
+    .limit(1);
+  if (!row) return null;
+  const [pdf] = await db
+    .select({ id: cvFiles.id, fileName: cvFiles.fileName })
+    .from(cvFiles)
+    .where(and(eq(cvFiles.postingId, row.id), eq(cvFiles.kind, 'cv_pdf')))
+    .limit(1);
+  return { ...row, selection: row.selection as CvSelection, pdf: pdf ?? null };
 }
 
 export async function getPosting(userId: string, id: string): Promise<CvPosting | null> {
@@ -595,6 +632,8 @@ export async function upsertImportedPosting(userId: string, slug: string, p: Imp
       lang: p.lang,
       letterRequested: p.letterText !== null,
       letterText: p.letterText,
+      // Con otra selección, el PDF genérico guardado ya no vale: se rehace al descargarlo.
+      ...(p.kind === 'general' ? { bankVersion: null } : {}),
       updatedAt: now,
     };
     let id: string;

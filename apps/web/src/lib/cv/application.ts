@@ -15,7 +15,10 @@ export const APPLICATION_STATUSES = [...APPLICATION_STEPS, ...APPLICATION_ENDING
 export type ApplicationStep = (typeof APPLICATION_STEPS)[number];
 export type ApplicationEnding = (typeof APPLICATION_ENDINGS)[number];
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
-export type ApplicationGroup = 'not_sent' | 'active' | 'closed';
+export type ApplicationGroup = 'not_sent' | 'active' | 'closed' | 'archived';
+
+/** Meses sin novedades tras los que una candidatura abierta se archiva sola. */
+const ARCHIVE_AFTER_MONTHS = 2;
 
 export const MAX_APPLICATION_NOTE_CHARS = 5000;
 
@@ -38,9 +41,21 @@ export const isApplicationStatus = (value: unknown): value is ApplicationStatus 
 const isEnding = (status: ApplicationStatus): status is ApplicationEnding =>
   (APPLICATION_ENDINGS as readonly string[]).includes(status);
 
-export function groupOf(status: ApplicationStatus | null): ApplicationGroup {
-  if (status === null) return 'not_sent';
-  return isEnding(status) ? 'closed' : 'active';
+/** El mismo día `months` meses después, o el último del mes si no existe. */
+function addMonths(day: string, months: number): string {
+  const [year = 0, month = 1, date = 1] = day.split('-').map(Number);
+  const lastDay = new Date(Date.UTC(year, month + months, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month - 1 + months, Math.min(date, lastDay))).toISOString().slice(0, 10);
+}
+
+/**
+ * Grupo de una oferta según su entrada más reciente. «Archivada» no se guarda:
+ * sale de la fecha, así que una entrada nueva la devuelve a las activas.
+ */
+export function groupOf(current: Pick<ApplicationMark, 'status' | 'happenedOn'> | null, today: string): ApplicationGroup {
+  if (current === null) return 'not_sent';
+  if (isEnding(current.status)) return 'closed';
+  return today >= addMonths(current.happenedOn, ARCHIVE_AFTER_MONTHS) ? 'archived' : 'active';
 }
 
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);

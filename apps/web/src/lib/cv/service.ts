@@ -1,9 +1,10 @@
 import 'server-only';
 
+import { ensureGenericCv, type GenericResult } from './generic';
 import { renderCvFiles, renderLetterFiles, type CvErrorCode } from './jobs';
 import { cvRuntime } from './runtime';
 import { validateSelection, type CvLang, type CvSelection } from './selection';
-import { getCurrentBank, getPosting, saveRenderedCv, saveRenderedLetter } from './store';
+import { getCurrentBank, getGenericCv, getPosting, saveRenderedCv, saveRenderedLetter } from './store';
 
 /**
  * Lo que el dueño hace a mano sobre una oferta ya generada: volver a compilar
@@ -53,6 +54,19 @@ export async function compileLetter(userId: string, id: string, text: string): P
   if (!rendered.ok) return failure(rendered.code, rendered.detail);
   await saveRenderedLetter(id, text, rendered.files);
   return { ok: true };
+}
+
+/** Deja listo el CV genérico de un idioma con el banco actual y dice qué fichero descargar. */
+export function prepareGenericCv(userId: string, lang: CvLang): Promise<GenericResult> {
+  const { worker, lock } = cvRuntime();
+  return ensureGenericCv(lang, {
+    load: () => getGenericCv(userId, lang),
+    bank: () => getCurrentBank(userId),
+    save: saveRenderedCv,
+    worker,
+    lock,
+    year: new Date().getFullYear(),
+  });
 }
 
 function failure(code: CvErrorCode, detail: string): ManualResult {

@@ -20,6 +20,7 @@ import {
 } from './api';
 import { ApplicationBadge, CompactTrack } from './application-track';
 import { BankTab } from './bank-tab';
+import { GenericCvs, type GenericCv } from './generic-cvs';
 import { StatusBadge } from './status-badge';
 
 const TABS = ['new', 'postings', 'bank'] as const;
@@ -31,7 +32,13 @@ export type WorkerProblem = 'not_configured' | 'unreachable' | 'no_token' | null
 const MIN_CHARS = 200;
 const MAX_CHARS = 30_000;
 
-export function CvClient({ workerProblem, hasBank }: { workerProblem: WorkerProblem; hasBank: boolean }) {
+interface Props {
+  workerProblem: WorkerProblem;
+  hasBank: boolean;
+  genericCvs: GenericCv[];
+}
+
+export function CvClient({ workerProblem, hasBank, genericCvs }: Props) {
   const t = useTranslations('cv');
   const params = useSearchParams();
   const [tab, setTab] = useState<Tab>(() => (isTab(params.get('tab')) ? (params.get('tab') as Tab) : 'new'));
@@ -58,6 +65,8 @@ export function CvClient({ workerProblem, hasBank }: { workerProblem: WorkerProb
           <span>{t(`worker.${workerProblem}`)}</span>
         </p>
       )}
+
+      {genericCvs.length > 0 && <GenericCvs items={genericCvs} />}
 
       <div className="mb-6 max-w-full overflow-x-auto">
         <div role="tablist" aria-label={t('title')} onKeyDown={onTabKey} className="inline-flex rounded-full border border-border/60 p-1">
@@ -291,7 +300,7 @@ function BookmarkletCard() {
 // Ofertas
 // --------------------------------------------------------------------------- //
 
-const FILTERS = ['all', 'not_sent', 'active', 'closed'] as const;
+const FILTERS = ['all', 'not_sent', 'active', 'closed', 'archived'] as const;
 type Filter = (typeof FILTERS)[number];
 const FILTER_KEY = 'cv-postings-filter';
 
@@ -304,9 +313,14 @@ function savedFilter(): Filter {
   }
 }
 
-/** Un CV general no tiene candidatura: sólo sale en «Todas». */
-const groupOfPosting = (p: PostingSummary): ApplicationGroup | null =>
-  p.kind === 'general' ? null : groupOf(currentMark(p.application)?.status ?? null);
+/** Hoy en la zona horaria del dispositivo, `YYYY-MM-DD`. */
+function localToday(): string {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+}
+
+/** «Todas» deja fuera las archivadas: tienen su propio filtro. */
+const matches = (filter: Filter, group: ApplicationGroup) => (filter === 'all' ? group !== 'archived' : group === filter);
 
 function PostingsTab() {
   const t = useTranslations('cv.postings');
@@ -337,15 +351,12 @@ function PostingsTab() {
   }, []);
 
   const [filter, setFilter] = useState<Filter>(savedFilter);
-  const counts = useMemo(() => {
-    const n: Record<Filter, number> = { all: postings?.length ?? 0, not_sent: 0, active: 0, closed: 0 };
-    for (const p of postings ?? []) {
-      const group = groupOfPosting(p);
-      if (group) n[group] += 1;
-    }
-    return n;
+  const grouped = useMemo(() => {
+    const today = localToday();
+    return (postings ?? []).map((p) => ({ posting: p, group: groupOf(currentMark(p.application), today) }));
   }, [postings]);
-  const rows = (postings ?? []).filter((p) => filter === 'all' || groupOfPosting(p) === filter);
+  const count = (id: Filter) => grouped.filter((g) => matches(id, g.group)).length;
+  const rows = grouped.filter((g) => matches(filter, g.group)).map((g) => g.posting);
 
   const pick = (next: Filter) => {
     setFilter(next);
@@ -380,7 +391,7 @@ function PostingsTab() {
             }`}
           >
             {t(`filter.${id}`)}
-            <span className="text-muted-foreground tnum">{counts[id]}</span>
+            <span className="text-muted-foreground tnum">{count(id)}</span>
           </button>
         ))}
       </div>
@@ -393,7 +404,7 @@ function PostingsTab() {
           <Link href={`/dashboard/cv/${p.id}`} className="flex items-center gap-3 px-4 py-3.5 transition hover:bg-accent/40">
             <div className="min-w-0 flex-1">
               <p className="line-clamp-2 font-medium leading-snug [overflow-wrap:anywhere]">
-                {p.kind === 'general' ? t('general') : p.title || t('untitled')}
+                {p.title || t('untitled')}
               </p>
               <p className="mt-0.5 truncate text-sm text-muted-foreground">
                 {[p.company, format.dateTime(new Date(p.createdAt), { dateStyle: 'medium' }), p.lang?.toUpperCase()]
@@ -401,12 +412,8 @@ function PostingsTab() {
                   .join(' · ')}
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 empty:hidden">
-                {p.kind !== 'general' && (
-                  <>
-                    <CompactTrack entries={p.application} />
-                    <ApplicationBadge status={current?.status ?? null} date={current?.happenedOn} />
-                  </>
-                )}
+                <CompactTrack entries={p.application} />
+                <ApplicationBadge status={current?.status ?? null} date={current?.happenedOn} />
                 {p.status !== 'ready' && <StatusBadge status={p.status} />}
               </div>
             </div>

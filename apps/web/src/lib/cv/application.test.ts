@@ -23,7 +23,7 @@ const states = (entries: ApplicationMark[]) => trackOf(entries).steps.map((s) =>
 
 test('a posting without entries is not sent and shows an empty track', () => {
   assert.equal(currentMark([]), null);
-  assert.equal(groupOf(null), 'not_sent');
+  assert.equal(groupOf(null, '2030-01-01'), 'not_sent');
   assert.deepEqual(states([]), ['empty', 'empty', 'empty', 'empty', 'empty']);
   assert.equal(trackOf([]).ending, null);
 });
@@ -43,7 +43,7 @@ test('on the same day the entry added last wins, whatever the input order', () =
 
 test('every state belongs to one group', () => {
   assert.deepEqual(
-    APPLICATION_STATUSES.map((s) => groupOf(s)),
+    APPLICATION_STATUSES.map((s) => groupOf(mark(s, '2026-03-01'), '2026-03-02')),
     ['active', 'active', 'active', 'active', 'active', 'closed', 'closed'],
   );
 });
@@ -84,6 +84,28 @@ test('valid entries are trimmed and an empty note is null', () => {
 test('unknown states and "not sent" are refused', () => {
   for (const status of ['not_sent', 'ready', '', null, undefined]) assert.deepEqual(parse({ status }), { problem: 'invalid_status' });
   for (const input of [null, 'x', 3, []]) assert.deepEqual(parseEntry(input, now), { problem: 'invalid_status' });
+});
+
+test('open applications are archived two calendar months after the last entry', () => {
+  const on = (happenedOn: string, today: string) => groupOf(mark('sent', happenedOn), today);
+  assert.equal(on('2026-11-30', '2027-01-29'), 'active');
+  assert.equal(on('2026-11-30', '2027-01-30'), 'archived');
+  assert.equal(on('2026-11-30', '2027-01-31'), 'archived');
+  assert.equal(on('2026-12-31', '2027-02-27'), 'active');
+  assert.equal(on('2026-12-31', '2027-02-28'), 'archived');
+  assert.equal(on('2027-12-31', '2028-02-28'), 'active');
+  assert.equal(on('2027-12-31', '2028-02-29'), 'archived');
+  assert.deepEqual(
+    APPLICATION_STATUSES.map((s) => groupOf(mark(s, '2026-01-01'), '2026-12-01')),
+    ['archived', 'archived', 'archived', 'archived', 'archived', 'closed', 'closed'],
+  );
+});
+
+test('a late entry brings an archived application back', () => {
+  const entries = [mark('sent', '2026-01-01')];
+  assert.equal(groupOf(currentMark(entries), '2026-06-01'), 'archived');
+  entries.push(mark('in_process', '2026-06-01'));
+  assert.equal(groupOf(currentMark(entries), '2026-06-01'), 'active');
 });
 
 test('dates have to exist and not be in the future, with a day of margin', () => {
