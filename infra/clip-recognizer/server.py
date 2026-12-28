@@ -14,7 +14,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from recognizer import ClipError, Recognizer
+from recognizer import ClipError, Recognizer, release_memory
 
 PORT = int(os.environ.get('PORT', '8092'))
 MODEL = os.environ.get('MODEL_PATH', '/app/model.onnx')
@@ -58,6 +58,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self.classify(size)
         finally:
+            release_memory()
             self.busy.release()
 
     def classify(self, size):

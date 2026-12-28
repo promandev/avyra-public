@@ -11,10 +11,18 @@ El clip trae dos pistas de vídeo y se mira en dos pasos:
    detalle, pero pilla al gato que cruza entre dos fotogramas clave.
 """
 
+import ctypes
+import os
+
 import av
 import cv2
 import numpy as np
-import onnxruntime as ort
+
+# Las versiones oficiales de onnxruntime envían datos de uso a Microsoft. Se apaga
+# antes de importarlo: después ya habría mandado el primer aviso.
+os.environ['ORT_DISABLE_TELEMETRY'] = '1'
+
+import onnxruntime as ort  # noqa: E402
 
 SIZE = 416
 SMALL = (480, 270)
@@ -109,6 +117,15 @@ def read_small_frames(path):
         return Frames()
 
 
+def still_background(small):
+    """Mediana de cada píxel. Por franjas: de una vez serían otros 70 MB con 280 imágenes."""
+    out = np.empty_like(small[0])
+    for top in range(0, out.shape[0], 30):
+        rows = np.stack([image[top : top + 30] for image in small])
+        out[top : top + 30] = np.median(rows, axis=0, overwrite_input=True).astype(np.uint8)
+    return out
+
+
 def moving_areas(frames, gap=0):
     """[(índice, (x, y, w, h))] de lo que cambia, de más a menos superficie.
 
@@ -118,7 +135,7 @@ def moving_areas(frames, gap=0):
     if len(frames) < 2:
         return []
     sx, sy = frames.width / SMALL[0], frames.height / SMALL[1]
-    background = np.median(np.stack(frames.small), axis=0).astype(np.uint8)
+    background = still_background(frames.small)
     kernel = np.ones((9, 9), np.uint8)
     found = []
     for i, gray in enumerate(frames.small):
@@ -169,6 +186,14 @@ def decide(person_scores, pet_scores):
     if pet and not person and persons and persons[0] >= PERSON_DOUBT:
         pet = False
     return person, pet
+
+
+def release_memory():
+    """Devuelve al sistema lo que dejó libre el clip: glibc se queda con unos 50 MB."""
+    try:
+        ctypes.CDLL('libc.so.6').malloc_trim(0)
+    except (OSError, AttributeError):
+        pass
 
 
 class Recognizer:

@@ -18,6 +18,8 @@ ARG MODEL_URL=https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.
 ARG MODEL_SHA256=427cc366d34e27ff7a03e2899b5e3671425c262ea2291f88bb942bc1cc70b0f7
 RUN python -c "import os, urllib.request; urllib.request.urlretrieve(os.environ['MODEL_URL'], os.environ['MODEL_PATH'])" \
  && echo "${MODEL_SHA256}  ${MODEL_PATH}" | sha256sum -c -
+# Una sola zona de memoria: con una por hilo, lo que deja cada clip no se devuelve entero.
+ENV MALLOC_ARENA_MAX=1
 COPY recognizer.py server.py ./
 
 FROM base AS test
