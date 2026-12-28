@@ -94,6 +94,46 @@ export async function cameraFetchJsonResult<T>(
   });
 }
 
+/** Baja un fichero entero de la cámara, con tope de tamaño y de tiempo total. */
+export async function cameraFetchBuffer(
+  url: string,
+  timeoutMs: number,
+  maxBytes: number,
+): Promise<CameraFetchResult<Buffer>> {
+  if (!checkCameraUrl(url, { schemes: HTTP_CAMERA_SCHEMES }).ok) {
+    return { ok: false, error: CAMERA_URL_BLOCKED };
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (r: CameraFetchResult<Buffer>) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(r);
+      if (!r.ok) req.destroy();
+    };
+    const req = http.request(url, {}, (res) => {
+      if (res.statusCode !== 200) {
+        done({ ok: false, error: `HTTP ${res.statusCode ?? '?'}` });
+        return;
+      }
+      const chunks: Buffer[] = [];
+      let size = 0;
+      res.on('data', (chunk: Buffer) => {
+        size += chunk.length;
+        if (size > maxBytes) done({ ok: false, error: 'demasiado grande' });
+        else chunks.push(chunk);
+      });
+      // Sin `complete` la cámara cortó a medias: el fichero no sirve.
+      res.on('end', () => done(res.complete ? { ok: true, data: Buffer.concat(chunks) } : { ok: false, error: 'incompleto' }));
+      res.on('error', (e: NodeJS.ErrnoException) => done({ ok: false, error: e.code ?? e.message }));
+    });
+    const timer = setTimeout(() => done({ ok: false, error: 'timeout' }), timeoutMs);
+    req.on('error', (e: NodeJS.ErrnoException) => done({ ok: false, error: e.code ?? e.message }));
+    req.end();
+  });
+}
+
 /**
  * Proxy a binary file (video/image) from a camera, returning a Response suitable
  * for Next.js route handlers. Supports Range requests for video seeking.

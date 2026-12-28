@@ -69,13 +69,15 @@ async function isDevicePushEnabled(
  * Envía una notificación push a todos los dispositivos registrados de un usuario.
  * Las suscripciones inválidas (expiradas, desregistradas) se eliminan automáticamente.
  *
- * Con `deviceId`, además respeta el interruptor de avisos de ese aparato.
+ * Con `deviceId`, además respeta el interruptor de avisos de ese aparato. Con
+ * `petsOnly`, sólo sale si el usuario ha encendido los avisos de mascotas.
  */
 export async function sendPushToUser(
   userId: string,
   payload: PushPayload,
   category?: PushCategory,
   deviceId?: string,
+  petsOnly = false,
 ) {
   if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY || !env.VAPID_SUBJECT) {
     console.warn('[push] VAPID keys not configured — skipping notification');
@@ -92,12 +94,14 @@ export async function sendPushToUser(
     .select({
       pushEnabled: users.pushEnabled,
       categoryEnabled: category ? CATEGORY_COLUMN[category] : users.pushEnabled,
+      petsEnabled: users.pushPets,
     })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
   if (!userRow?.pushEnabled) return;
   if (category && !userRow.categoryEnabled) return;
+  if (petsOnly && !userRow.petsEnabled) return;
   if (deviceId && !(await isDevicePushEnabled(userId, deviceId, category))) return;
 
   const subs = await db
@@ -162,6 +166,7 @@ export async function sendPushToHousehold(
   payload: PushPayload,
   category?: PushCategory,
   deviceId?: string,
+  petsOnly = false,
 ) {
   const db = getDb();
   const { householdMembers } = await import('@pradomotica/db');
@@ -185,5 +190,5 @@ export async function sendPushToHousehold(
     ),
   );
 
-  await Promise.allSettled(recipients.map((m) => sendPushToUser(m.userId, payload, category, deviceId)));
+  await Promise.allSettled(recipients.map((m) => sendPushToUser(m.userId, payload, category, deviceId, petsOnly)));
 }

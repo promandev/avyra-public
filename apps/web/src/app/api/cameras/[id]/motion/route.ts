@@ -1,10 +1,10 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { eq, and, gte } from 'drizzle-orm';
+import { eq, and } from 'drizzle-orm';
 
 import { getDb, devices, cameras, cameraMotionEvents } from '@pradomotica/db';
 import { decideCameraAlert, EPISODE_LOOKBACK_MS } from '@/lib/camera-alert-policy';
-import { sendPushToHousehold } from '@/lib/push';
+import { closedDetections, kickClipQueue, sendCameraAlert } from '@/lib/clip-recognition';
 import { newId } from '@/lib/id';
 
 export const dynamic = 'force-dynamic';
@@ -80,8 +80,6 @@ export async function POST(
   const [device] = await db
     .select({
       id: devices.id,
-      name: devices.name,
-      householdId: devices.householdId,
       model: cameras.model,
     })
     .from(devices)
@@ -102,55 +100,33 @@ export async function POST(
   const eventId = newId();
   const occurredAt = new Date();
 
-  // Historial reciente de esta cámara, ANTES de insertar la detección actual:
-  // decide si avisar (ver lib/camera-alert-policy.ts — los gatos no avisan).
-  const history = await db
-    .select({ type: cameraMotionEvents.type, occurredAt: cameraMotionEvents.occurredAt })
-    .from(cameraMotionEvents)
-    .where(
-      and(
-        eq(cameraMotionEvents.deviceId, deviceId),
-        gte(cameraMotionEvents.occurredAt, new Date(occurredAt.getTime() - EPISODE_LOOKBACK_MS)),
-      ),
-    );
-  const decision = decideCameraAlert(eventType, history, occurredAt);
-
-  await db.insert(cameraMotionEvents).values({
-    id: eventId,
-    deviceId,
-    occurredAt,
-    type: eventType,
-  });
-
-  // --- Construir deep link al fragmento de vídeo ---
-  const timestamp = occurredAt.toISOString();
-  const deepLink = `/dashboard/cameras?camera=${deviceId}&t=${encodeURIComponent(timestamp)}&event=${eventId}`;
-
-  if (!decision.notify) {
-    console.log(`[motion] ${eventType} ${deviceId.slice(-6)} sin aviso: ${decision.reason}`);
-    return NextResponse.json({ ok: true, eventId, notified: false, reason: decision.reason });
+  // Un movimiento es un clip nuevo en la SD: el aviso espera a saber quién sale
+  // en él. Se contesta ya; la cámara no tiene por qué esperar.
+  if (eventType === 'motion') {
+    await db.insert(cameraMotionEvents).values({
+      id: eventId,
+      deviceId,
+      occurredAt,
+      type: 'motion',
+      recognition: 'pending',
+      queuedAt: occurredAt,
+    });
+    kickClipQueue();
+    return NextResponse.json({ ok: true, eventId, queued: true });
   }
 
-  // --- Notificar a todos los miembros del household ---
-  const emojiMap: Record<EventType, string> = { motion: '🚨', sound: '🔊', human: '🧑', animal: '🐾' };
-  const titleMap: Record<EventType, string> = {
-    motion: 'Movimiento detectado',
-    sound: 'Sonido detectado',
-    human: 'Persona detectada',
-    animal: 'Mascota detectada',
-  };
-  const bodyMap: Record<EventType, string> = {
-    motion: 'movimiento',
-    sound: 'sonido',
-    human: 'una persona',
-    animal: 'una mascota',
-  };
+  // Historial reciente de esta cámara, ANTES de insertar la detección actual:
+  // decide si avisar (ver lib/camera-alert-policy.ts).
+  const history = await closedDetections(deviceId, new Date(occurredAt.getTime() - EPISODE_LOOKBACK_MS));
+  const decision = decideCameraAlert(eventType, history, occurredAt);
 
-  await sendPushToHousehold(device.householdId, {
-    title: `${emojiMap[eventType]} ${titleMap[eventType]}`,
-    body: `La cámara "${device.name}" ha detectado ${bodyMap[eventType]}.`,
-    url: deepLink,
-  }, 'cameras', deviceId);
+  await db.insert(cameraMotionEvents).values({ id: eventId, deviceId, occurredAt, type: eventType });
+  await sendCameraAlert({ id: eventId, deviceId, occurredAt }, eventType, decision);
 
-  return NextResponse.json({ ok: true, eventId, notified: true });
+  return NextResponse.json({
+    ok: true,
+    eventId,
+    notified: decision.notify,
+    ...(!decision.notify && { reason: decision.reason }),
+  });
 }

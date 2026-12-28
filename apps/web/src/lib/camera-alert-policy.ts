@@ -1,21 +1,16 @@
 /**
- * Qué detecciones de cámara merecen un aviso push.
+ * Qué detecciones de cámara merecen un aviso push, y para quién.
  *
- * Con gatos en casa, avisar de cada "movimiento" es ruido: la cámara lo
- * dispara a todas horas. Las cámaras Yi saben clasificar en el propio aparato
- * (persona / animal) y el demonio de eventos añade el sonido, así que:
+ * Las cámaras graban con cualquier movimiento y es Avyra quien mira el clip
+ * (ver lib/clip-queue.ts) y dice si hay una persona, una mascota o ninguna:
  *
- *  - persona  → avisa.
- *  - animal   → nunca avisa (queda registrado en el historial).
- *  - sonido   → avisa, salvo que forme parte de un episodio con mascota y sin
- *               persona (el gato maullando delante de la cámara).
- *  - Como mucho un aviso de cada tipo por episodio: la cámara repite la misma
- *    detección cada 30 s mientras dura.
- *  - movimiento → solo si el episodio no está ya clasificado. El "movimiento"
- *               llega cuando aparece un clip nuevo en la SD, uno o dos minutos
- *               después de la detección que lo provocó: si esa detección fue una
- *               persona o un sonido ya se avisó, y si fue un animal no se avisa.
- *               Solo un movimiento sin clasificar (cámara sin IA) avisa.
+ *  - persona     → avisa.
+ *  - mascota     → avisa sólo a quien haya encendido los avisos de mascotas.
+ *  - sonido      → avisa al momento, salvo que forme parte de un episodio con
+ *                  mascota y sin persona (el gato maullando delante de la cámara).
+ *  - movimiento  → el clip no se ha podido identificar. Avisa sólo si el episodio
+ *                  no tiene ya una persona, una mascota o un sonido.
+ *  - Como mucho un aviso de cada tipo por episodio.
  *
  * Un episodio es la cadena de detecciones de la misma cámara separadas como
  * mucho EPISODE_GAP_MS entre sí, contando hacia atrás desde la actual: un gato
@@ -26,6 +21,8 @@ export type CameraDetectionType = 'motion' | 'sound' | 'human' | 'animal';
 
 export interface PastDetection {
   type: string;
+  /** Una persona con una mascota se guarda como persona, pero el episodio tiene las dos. */
+  hasPet?: boolean;
   occurredAt: Date;
 }
 
@@ -35,20 +32,16 @@ export const EPISODE_LOOKBACK_MS = 30 * 60_000;
 
 export interface AlertDecision {
   notify: boolean;
+  /** `pets`: sólo quien tenga encendidos los avisos de mascotas. */
+  audience: 'all' | 'pets';
   reason: string;
 }
 
-/**
- * @param history detecciones anteriores de la misma cámara (cualquier orden),
- *                sin incluir la actual.
- */
-export function decideCameraAlert(
-  type: CameraDetectionType,
-  history: PastDetection[],
-  now: Date,
-): AlertDecision {
-  if (type === 'animal') return { notify: false, reason: 'mascota: no se avisa' };
+const silent = (reason: string): AlertDecision => ({ notify: false, audience: 'all', reason });
+const alert = (reason: string): AlertDecision => ({ notify: true, audience: 'all', reason });
 
+/** Tipos de detección del episodio en curso, sin contar la actual. */
+export function episodeTypes(history: PastDetection[], now: Date): Set<string> {
   const episode = new Set<string>();
   let cursor = now.getTime();
   const sorted = [...history].sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
@@ -57,28 +50,41 @@ export function decideCameraAlert(
     if (at > now.getTime()) continue;
     if (cursor - at > EPISODE_GAP_MS) break;
     episode.add(d.type);
+    if (d.hasPet) episode.add('animal');
     cursor = at;
   }
+  return episode;
+}
 
-  // Un aviso por tipo y episodio: una persona que sigue delante de la cámara,
-  // o un ruido largo, se detectan cada 30 s y no deben sonar cada 30 s.
+/**
+ * @param history detecciones anteriores de la misma cámara (cualquier orden),
+ *                sin incluir la actual ni las que aún esperan a que se mire su clip.
+ */
+export function decideCameraAlert(
+  type: CameraDetectionType,
+  history: PastDetection[],
+  now: Date,
+): AlertDecision {
+  const episode = episodeTypes(history, now);
+
   if (type === 'human') {
-    if (episode.has('human')) return { notify: false, reason: 'persona ya avisada en este episodio' };
-    return { notify: true, reason: 'persona' };
+    return episode.has('human') ? silent('persona ya avisada en este episodio') : alert('persona');
+  }
+
+  if (type === 'animal') {
+    return episode.has('animal')
+      ? silent('mascota ya avisada en este episodio')
+      : { notify: true, audience: 'pets', reason: 'mascota' };
   }
 
   if (type === 'sound') {
-    if (episode.has('animal') && !episode.has('human')) {
-      return { notify: false, reason: 'sonido durante una mascota' };
-    }
-    if (episode.has('sound')) return { notify: false, reason: 'sonido ya avisado en este episodio' };
-    return { notify: true, reason: 'sonido' };
+    if (episode.has('animal') && !episode.has('human')) return silent('sonido durante una mascota');
+    return episode.has('sound') ? silent('sonido ya avisado en este episodio') : alert('sonido');
   }
 
-  // motion
-  if (episode.has('human')) return { notify: false, reason: 'clip de una persona ya avisada' };
-  if (episode.has('animal')) return { notify: false, reason: 'clip de una mascota' };
-  if (episode.has('sound')) return { notify: false, reason: 'clip de un sonido ya avisado' };
-  if (episode.has('motion')) return { notify: false, reason: 'movimiento ya avisado en este episodio' };
-  return { notify: true, reason: 'movimiento sin clasificar' };
+  if (episode.has('human')) return silent('clip de una persona ya avisada');
+  if (episode.has('animal')) return silent('clip de una mascota');
+  if (episode.has('sound')) return silent('clip de un sonido ya avisado');
+  if (episode.has('motion')) return silent('movimiento ya avisado en este episodio');
+  return alert('movimiento sin identificar');
 }

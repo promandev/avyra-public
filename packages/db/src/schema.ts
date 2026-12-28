@@ -66,6 +66,8 @@ export const users = pgTable(
     pushPrinter: boolean('push_printer').notNull().default(true),
     pushLitter: boolean('push_litter').notNull().default(true),
     pushFamily: boolean('push_family').notNull().default(true),
+    /** Mascotas vistas por las cámaras. Afina `pushCameras`, y viene apagado. */
+    pushPets: boolean('push_pets').notNull().default(false),
     displayName: text('display_name'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -496,12 +498,22 @@ export const cameraMotionEvents = pgTable(
       .notNull()
       .references(() => devices.id, { onDelete: 'cascade' }),
     occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
-    /** 'motion' | 'sound' */
+    /** 'motion' | 'sound' | 'human' | 'animal'. Con persona y mascota manda 'human'. */
     type: text('type').notNull().default('motion'),
     clipUrl: text('clip_url').notNull().default(''),
+    /** Vacío: nadie ha mirado el clip (sonidos, tabletas y filas antiguas). */
+    recognition: text('recognition').$type<'pending' | 'done' | 'failed'>(),
+    hasPerson: boolean('has_person').notNull().default(false),
+    hasPet: boolean('has_pet').notNull().default(false),
+    /** `<carpeta>/<fichero>` del clip en la SD de la cámara. */
+    clipRef: text('clip_ref'),
+    /** Cuándo llegó el aviso: de ahí cuenta el plazo para mirar el clip. */
+    queuedAt: timestamp('queued_at', { withTimezone: true }),
   },
   (t) => [
     index('camera_motion_events_device_idx').on(t.deviceId, t.occurredAt),
+    uniqueIndex('camera_motion_events_clip_uniq').on(t.deviceId, t.clipRef),
+    index('camera_motion_events_pending_idx').on(t.queuedAt).where(sql`${t.recognition} = 'pending'`),
   ],
 );
 

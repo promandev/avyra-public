@@ -5,7 +5,7 @@ import { auditLog, getDb } from '@pradomotica/db';
 import { newId } from './id';
 
 /**
- * Registro de la casa en `audit_log`: avisos enviados y «Fuera de casa». Los
+ * Registro de la casa en `audit_log`: avisos, «Fuera de casa» y cámaras. Los
  * logs del contenedor se pierden con cada despliegue; esto no.
  *
  * Escribir aquí nunca debe romper a quien lo llama: todo error se traga.
@@ -21,7 +21,7 @@ const RETENTION_MS = 30 * 24 * 60 * 60_000;
 const PRUNE_EVERY_MS = 6 * 60 * 60_000;
 let lastPruneAt = 0;
 
-export function logEvent(action: `push.${string}` | `away.${string}`, entry: EventEntry = {}): void {
+export function logEvent(action: `push.${string}` | `away.${string}` | `camera.${string}`, entry: EventEntry = {}): void {
   void write(action, entry).catch((err) =>
     console.error('[event-log] Write failed:', err instanceof Error ? err.message : err),
   );
@@ -45,7 +45,7 @@ async function write(action: string, { userId, target, metadata }: EventEntry): 
     .where(
       and(
         lt(auditLog.createdAt, new Date(now - RETENTION_MS)),
-        or(like(auditLog.action, 'push.%'), like(auditLog.action, 'away.%')),
+        or(like(auditLog.action, 'push.%'), like(auditLog.action, 'away.%'), like(auditLog.action, 'camera.%')),
       ),
     );
 }

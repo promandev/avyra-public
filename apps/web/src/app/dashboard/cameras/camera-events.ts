@@ -41,6 +41,8 @@ export interface MotionEventEntry {
   id: string;
   occurredAt: string; // ISO 8601
   type: DetectionType;
+  /** Con una persona y una mascota el tipo es `human`: el icono de la mascota sale de aquí. */
+  hasPet?: boolean;
   clipUrl?: string; // Avyra proxy URL to the event clip (tablet APK only)
 }
 
@@ -75,6 +77,10 @@ export function primaryTag(tags: DetectionType[]): DetectionType {
   return 'motion';
 }
 
+export function detectionTags(d: MotionEventEntry): DetectionType[] {
+  return d.hasPet && d.type !== 'animal' ? [d.type, 'animal'] : [d.type];
+}
+
 export function buildEventItems(
   events: RecordingEvent[],
   detections: MotionEventEntry[],
@@ -98,7 +104,7 @@ export function buildEventItems(
         best = i;
       }
     });
-    if (best >= 0) tagsByEvent[best]!.add(d.type);
+    if (best >= 0) for (const tag of detectionTags(d)) tagsByEvent[best]!.add(tag);
     else loose.push(d);
   }
 
@@ -120,5 +126,5 @@ export function buildEventItems(
 
 export function itemMatchesFilter(item: EventItem, filter: DetectionType | 'all'): boolean {
   if (filter === 'all') return true;
-  return item.kind === 'clip' ? item.tags.includes(filter) : item.detection.type === filter;
+  return item.kind === 'clip' ? item.tags.includes(filter) : detectionTags(item.detection).includes(filter);
 }

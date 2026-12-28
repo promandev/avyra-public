@@ -4,6 +4,7 @@ import http from 'node:http';
 import { afterEach, mock, test } from 'node:test';
 import {
   cameraHttpBase,
+  keepGenericMotion,
   parseDetectionConfig,
   parseDetectionPatch,
   readDetection,
@@ -134,4 +135,40 @@ test('distingue una cámara apagada de una que no es yi-hack', async () => {
   server!.close();
   server!.closeAllConnections();
   assert.deepEqual(await readDetection(BASE), { ok: false, error: 'unreachable' });
+});
+
+/** Cámara que guarda lo que se le escribe, salvo que `stubborn`. */
+function motionCamera(conf: Record<string, string>, stubborn = false) {
+  const state = { ...conf };
+  return fakeCamera((req, body) => {
+    if (req.url!.includes('get_configs')) return { json: state };
+    if (req.url!.includes('set_configs') && !stubborn) Object.assign(state, JSON.parse(body));
+    return { json: { error: 'false' } };
+  });
+}
+
+test('keepGenericMotion takes a camera out of its own person/animal mode', async () => {
+  const calls = await motionCamera(CONF);
+  assert.equal(await keepGenericMotion(BASE), 'restored');
+  assert.ok(calls.some((c) => c.url.includes('camera_settings.sh?motion_detection=yes')));
+  const stored = JSON.parse(calls.find((c) => c.method === 'POST')!.body);
+  assert.deepEqual([stored.MOTION_DETECTION, stored.AI_HUMAN_DETECTION, stored.AI_ANIMAL_DETECTION], ['yes', 'no', 'no']);
+  assert.equal(await keepGenericMotion(BASE), 'ok');
+});
+
+test('keepGenericMotion rewrites nothing on a camera that already records any movement', async () => {
+  const calls = await motionCamera({ ...CONF, MOTION_DETECTION: 'yes' });
+  assert.equal(await keepGenericMotion(BASE), 'ok');
+  assert.equal(calls.some((c) => c.method === 'POST'), false);
+});
+
+test('keepGenericMotion says when the camera does not obey, answer or run yi-hack', async () => {
+  await motionCamera(CONF, true);
+  assert.equal(await keepGenericMotion(BASE), 'rejected');
+  server!.closeAllConnections();
+  server!.close();
+  assert.equal(await keepGenericMotion(BASE), 'unreachable');
+  mock.restoreAll();
+  await fakeCamera(() => ({ json: { hello: 'world' } }));
+  assert.equal(await keepGenericMotion(BASE), 'unsupported');
 });

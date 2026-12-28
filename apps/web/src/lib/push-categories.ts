@@ -19,11 +19,15 @@ export const PUSH_CATEGORIES = [
 
 export type PushCategory = (typeof PUSH_CATEGORIES)[number];
 
-/** Qué categorías tiene activas un usuario. */
-export type PushCategoryPrefs = Record<PushCategory, boolean>;
+/** Lo que se puede encender y apagar: las categorías y, dentro de Cámaras, las mascotas. */
+export const PUSH_SWITCHES = ['cameras', 'pets', ...PUSH_CATEGORIES.slice(1)] as readonly PushSwitch[];
+export type PushSwitch = PushCategory | 'pets';
 
-export function isPushCategory(value: unknown): value is PushCategory {
-  return typeof value === 'string' && (PUSH_CATEGORIES as readonly string[]).includes(value);
+/** Qué interruptores tiene encendidos un usuario. */
+export type PushCategoryPrefs = Record<PushSwitch, boolean>;
+
+export function isPushSwitch(value: unknown): value is PushSwitch {
+  return typeof value === 'string' && (PUSH_SWITCHES as readonly string[]).includes(value);
 }
 
 /**

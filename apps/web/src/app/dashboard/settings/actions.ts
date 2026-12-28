@@ -10,7 +10,7 @@ import argon2 from 'argon2';
 import { auth } from '@/lib/auth';
 import { encrypt, decrypt } from '@/lib/crypto';
 import { newId } from '@/lib/id';
-import { isPushCategory, type PushCategory } from '@/lib/push-categories';
+import { isPushSwitch, type PushSwitch } from '@/lib/push-categories';
 import {
   getActiveHouseholdId,
   persistActiveHousehold,
@@ -635,7 +635,8 @@ const PUSH_CATEGORY_COLUMN = {
   litter: 'pushLitter',
   printer: 'pushPrinter',
   family: 'pushFamily',
-} as const satisfies Record<PushCategory, keyof typeof users.$inferSelect>;
+  pets: 'pushPets',
+} as const satisfies Record<PushSwitch, keyof typeof users.$inferSelect>;
 
 /**
  * Silencia o reactiva una categoría de aviso para el usuario que la pide.
@@ -644,7 +645,7 @@ const PUSH_CATEGORY_COLUMN = {
  * ha encendido una luz no se lo quita a los demás.
  */
 export async function setPushCategory(
-  category: PushCategory,
+  category: PushSwitch,
   enabled: boolean,
 ): Promise<{ error?: string }> {
   const session = await auth();
@@ -652,7 +653,7 @@ export async function setPushCategory(
 
   // La categoría llega del navegador: sin comprobarla se podría escribir
   // cualquier columna de `users`.
-  if (!isPushCategory(category) || typeof enabled !== 'boolean') {
+  if (!isPushSwitch(category) || typeof enabled !== 'boolean') {
     return { error: 'Datos no válidos' };
   }
 

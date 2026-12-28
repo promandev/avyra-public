@@ -18,6 +18,7 @@ import { useTranslations } from 'next-intl';
 
 import {
   DETECTION_TYPES,
+  detectionTags,
   itemMatchesFilter,
   primaryTag,
   type DetectionType,
@@ -381,7 +382,7 @@ function DetectionRow({
 
   return (
     <div className="flex items-center gap-3 px-4 py-2.5">
-      <TagBadge tags={[det.type]} />
+      <TagBadge tags={detectionTags(det)} />
       <span className="text-xs font-mono font-medium">
         {new Date(det.occurredAt).toLocaleTimeString(undefined, {
           hour: '2-digit',

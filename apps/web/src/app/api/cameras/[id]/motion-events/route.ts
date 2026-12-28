@@ -16,7 +16,8 @@ import { getDb, devices, cameras, cameraMotionEvents } from '@pradomotica/db';
 export interface MotionEventEntry {
   id: string;
   occurredAt: string; // ISO 8601
-  type: 'motion' | 'sound';
+  type: 'motion' | 'sound' | 'human' | 'animal';
+  hasPet?: boolean;
   clipUrl?: string;
 }
 
@@ -66,6 +67,7 @@ export async function GET(
       id: cameraMotionEvents.id,
       occurredAt: cameraMotionEvents.occurredAt,
       type: cameraMotionEvents.type,
+      hasPet: cameraMotionEvents.hasPet,
       clipUrl: cameraMotionEvents.clipUrl,
     })
     .from(cameraMotionEvents)
@@ -81,7 +83,8 @@ export async function GET(
   const events: MotionEventEntry[] = rows.map((r) => ({
     id: r.id,
     occurredAt: r.occurredAt.toISOString(),
-    type: r.type as 'motion' | 'sound',
+    type: r.type as MotionEventEntry['type'],
+    ...(r.hasPet && { hasPet: true }),
     clipUrl: r.clipUrl || undefined,
   }));
 

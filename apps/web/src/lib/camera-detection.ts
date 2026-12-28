@@ -166,3 +166,42 @@ export async function writeDetection(base: string, patch: DetectionPatch): Promi
   );
   return matches ? after : { ok: false, error: 'rejected' };
 }
+
+/**
+ * Deja la cámara grabando con cualquier movimiento. Su propia detección de
+ * personas y animales no sirve: nunca avisó de una mascota y, con ella puesta, el
+ * firmware ignora el resto del movimiento.
+ *
+ * `restored`: estaba en otro modo y se ha corregido. Aunque la configuración esté
+ * bien se manda la orden en caliente, porque el firmware puede ir por su cuenta;
+ * repetirla no cambia nada en la cámara.
+ */
+export async function keepGenericMotion(
+  base: string,
+): Promise<'ok' | 'restored' | DetectionError> {
+  const before = await readDetection(base);
+  if (!before.ok) return before.error;
+
+  const applyError = cgiError(
+    await cameraFetchJsonResult<RawConfig>(
+      `${base}/cgi-bin/camera_settings.sh?motion_detection=yes`,
+      APPLY_TIMEOUT_MS,
+    ),
+  );
+  if (applyError) return applyError;
+  if (before.settings.modes.includes('motion')) return 'ok';
+
+  const storeError = cgiError(
+    await cameraFetchJsonResult<RawConfig>(`${base}/cgi-bin/set_configs.sh?conf=camera`, READ_TIMEOUT_MS, {
+      MOTION_DETECTION: 'yes',
+      AI_HUMAN_DETECTION: 'no',
+      AI_VEHICLE_DETECTION: 'no',
+      AI_ANIMAL_DETECTION: 'no',
+    }),
+  );
+  if (storeError) return storeError;
+
+  const after = await readDetection(base);
+  if (!after.ok) return after.error;
+  return after.settings.modes.includes('motion') ? 'restored' : 'rejected';
+}

@@ -672,6 +672,17 @@ export async function register() {
           "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
           CONSTRAINT "away_mode_status_chk" CHECK ("status" IN ('off', 'on', 'restoring'))
         );
+
+        -- Quién sale en los clips (0033). push_pets es crítica como el resto de
+        -- push_*, y sin las de camera_motion_events no se guarda ningún movimiento.
+        ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "push_pets" boolean NOT NULL DEFAULT false;
+        ALTER TABLE "camera_motion_events" ADD COLUMN IF NOT EXISTS "recognition" text;
+        ALTER TABLE "camera_motion_events" ADD COLUMN IF NOT EXISTS "has_person" boolean NOT NULL DEFAULT false;
+        ALTER TABLE "camera_motion_events" ADD COLUMN IF NOT EXISTS "has_pet" boolean NOT NULL DEFAULT false;
+        ALTER TABLE "camera_motion_events" ADD COLUMN IF NOT EXISTS "clip_ref" text;
+        ALTER TABLE "camera_motion_events" ADD COLUMN IF NOT EXISTS "queued_at" timestamp with time zone;
+        CREATE UNIQUE INDEX IF NOT EXISTS "camera_motion_events_clip_uniq" ON "camera_motion_events" ("device_id", "clip_ref");
+        CREATE INDEX IF NOT EXISTS "camera_motion_events_pending_idx" ON "camera_motion_events" ("queued_at") WHERE "recognition" = 'pending';
       `);
       console.log('[db] Schema fallback applied');
 
@@ -689,6 +700,48 @@ export async function register() {
   startFamilyReminderTracker();
   startCvQueue();
   startAwayMode();
+  startClipRecognition();
+  startCameraModeGuard();
+}
+
+/**
+ * Clips de las cámaras por examinar. El webhook ya la pone en marcha; esto recoge
+ * lo que quedó a medias tras un reinicio y cierra lo que pasa del plazo.
+ */
+function startClipRecognition() {
+  const timer = setInterval(() => {
+    void (async () => {
+      try {
+        if (process.env.NEXT_RUNTIME === 'nodejs') {
+          const { runClipTick } = await import('@/lib/clip-recognition');
+          await runClipTick();
+        }
+      } catch (err) {
+        console.error('[clips] Tick failed:', err instanceof Error ? err.message : err);
+      }
+    })();
+  }, 15 * 1000);
+
+  timer.unref?.();
+  console.log('[clips] Clip recognition started');
+}
+
+/** Cada hora, y al poco de arrancar: que las cámaras sigan grabando con cualquier movimiento. */
+function startCameraModeGuard() {
+  const run = () => {
+    void (async () => {
+      try {
+        if (process.env.NEXT_RUNTIME === 'nodejs') {
+          const { checkCameraModes } = await import('@/lib/clip-recognition');
+          await checkCameraModes();
+        }
+      } catch (err) {
+        console.error('[cameras] Mode check failed:', err instanceof Error ? err.message : err);
+      }
+    })();
+  };
+  setTimeout(run, 2 * 60 * 1000).unref?.();
+  setInterval(run, 60 * 60 * 1000).unref?.();
 }
 
 /**
