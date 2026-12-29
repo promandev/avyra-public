@@ -732,6 +732,7 @@ export async function register() {
   startAwayMode();
   startClipRecognition();
   startCameraModeGuard();
+  startOutageWatch();
 }
 
 /**
@@ -791,6 +792,29 @@ function startCameraModeGuard() {
   };
   setTimeout(run, 2 * 60 * 1000).unref?.();
   setInterval(run, 60 * 60 * 1000).unref?.();
+}
+
+/**
+ * Deja en el vigilante externo los avisos de caída ya firmados. La firma dura 12
+ * horas, así que se renuevan cada 2; si falla, se reintenta a los 5 minutos.
+ */
+function startOutageWatch() {
+  const run = async () => {
+    let wait = 2 * 60 * 60 * 1000;
+    try {
+      if (process.env.NEXT_RUNTIME === 'nodejs') {
+        const { renewOutageAlerts } = await import('@/lib/outage-watch');
+        const result = await renewOutageAlerts();
+        if (result === 'off') return;
+        if (result === 'failed') wait = 5 * 60 * 1000;
+      }
+    } catch (err) {
+      console.error('[outage] Renewal failed:', err instanceof Error ? err.message : err);
+      wait = 5 * 60 * 1000;
+    }
+    setTimeout(run, wait).unref?.();
+  };
+  setTimeout(run, 60 * 1000).unref?.();
 }
 
 /**

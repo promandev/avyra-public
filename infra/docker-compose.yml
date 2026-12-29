@@ -115,6 +115,9 @@ services:
       VAULT_BACKUP_DIR: /vault-backups
       CV_WORKER_URL: http://cv-worker:8091
       PC_POWER_SOCKET: /run/pc-power/pc-power.sock
+      # Vigilante externo de caídas (infra/outage-watch).
+      OUTAGE_WATCH_URL: ${OUTAGE_WATCH_URL:-}
+      OUTAGE_WATCH_SECRET: ${OUTAGE_WATCH_SECRET:-}
       # Sección Sistema: explorador de archivos con escritura sobre el home del
       # host (pedido así por el dueño) y datos del exportador de SSH.
       PANEL_FILE_ROOT: ${PANEL_FILE_ROOT:-/home/youruser}

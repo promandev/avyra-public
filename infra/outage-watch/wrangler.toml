@@ -1,0 +1,23 @@
+# Vigilante externo de Avyra (ver worker.mjs). Se despliega a mano:
+#   npx wrangler secret put APP_URL   # dirección pública de Avyra, sin barra final
+#   npx wrangler secret put SECRET    # el mismo valor que OUTAGE_WATCH_SECRET
+#   npx wrangler deploy
+name = "outage-watch"
+main = "worker.mjs"
+compatibility_date = "2026-10-01"
+workers_dev = true
+
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+# "0": sólo mira. "1": además avisa.
+ENABLED = "0"
+
+[[durable_objects.bindings]]
+name = "WATCH"
+class_name = "Watch"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Watch"]

@@ -42,6 +42,10 @@ const schema = z.object({
   // (explorador de archivos y datos del exportador de SSH). Sin ella la
   // sección sólo enseña las métricas.
   PANEL_FILE_ROOT: z.string().optional(),
+  // Vigilante externo (infra/outage-watch): avisa desde fuera si Avyra deja de
+  // responder. Sin las dos vars no se usa; docker-compose las pasa vacías.
+  OUTAGE_WATCH_URL: z.string().url().or(z.literal('')).optional(),
+  OUTAGE_WATCH_SECRET: z.string().min(32).or(z.literal('')).optional(),
   // Sidecar de la sección Currículum (Claude Code + tectonic). Sin ella la
   // sección se muestra, pero generar y compilar dicen "no configurado".
   CV_WORKER_URL: z.string().url().optional(),

@@ -21,10 +21,17 @@ const RETENTION_MS = 30 * 24 * 60 * 60_000;
 const PRUNE_EVERY_MS = 6 * 60 * 60_000;
 let lastPruneAt = 0;
 
-export function logEvent(action: `push.${string}` | `away.${string}` | `camera.${string}`, entry: EventEntry = {}): void {
+type EventAction = `push.${string}` | `away.${string}` | `camera.${string}` | `outage.${string}`;
+
+export function logEvent(action: EventAction, entry: EventEntry = {}): void {
   void write(action, entry).catch((err) =>
     console.error('[event-log] Write failed:', err instanceof Error ? err.message : err),
   );
+}
+
+/** Como `logEvent`, pero espera a que quede guardado y falla si no se puede. */
+export async function recordEvent(action: EventAction, entry: EventEntry = {}): Promise<void> {
+  await write(action, entry);
 }
 
 async function write(action: string, { userId, target, metadata }: EventEntry): Promise<void> {
@@ -45,7 +52,7 @@ async function write(action: string, { userId, target, metadata }: EventEntry): 
     .where(
       and(
         lt(auditLog.createdAt, new Date(now - RETENTION_MS)),
-        or(like(auditLog.action, 'push.%'), like(auditLog.action, 'away.%'), like(auditLog.action, 'camera.%')),
+        or(...['push.%', 'away.%', 'camera.%', 'outage.%'].map((prefix) => like(auditLog.action, prefix))),
       ),
     );
 }
