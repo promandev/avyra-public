@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertTriangle, Check, ChevronRight, Copy, FileText, Loader2, Send, Sparkles } from 'lucide-react';
@@ -21,6 +21,7 @@ import {
 import { ApplicationBadge, CompactTrack } from './application-track';
 import { BankTab } from './bank-tab';
 import { GenericCvs, type GenericCv } from './generic-cvs';
+import { MailCheck } from './mail-check';
 import { StatusBadge } from './status-badge';
 
 const TABS = ['new', 'postings', 'bank'] as const;
@@ -327,6 +328,8 @@ function PostingsTab() {
   const format = useFormatter();
   const [postings, setPostings] = useState<PostingSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
+  const refresh = useCallback(() => setVersion((v) => v + 1), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -348,7 +351,7 @@ function PostingsTab() {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [version]);
 
   const [filter, setFilter] = useState<Filter>(savedFilter);
   const grouped = useMemo(() => {
@@ -379,6 +382,7 @@ function PostingsTab() {
 
   return (
     <div className="space-y-4">
+      <MailCheck onChecked={refresh} />
       <div role="group" aria-label={t('filter.label')} className="flex flex-wrap gap-2">
         {FILTERS.map((id) => (
           <button

@@ -40,6 +40,8 @@ export interface PushPayload {
    * varias veces deja media pantalla de notificaciones.
    */
   tag?: string;
+  /** Cuánto se guarda el aviso si el móvil está apagado. Por defecto, una hora. */
+  ttlSeconds?: number;
 }
 
 /**
@@ -111,7 +113,8 @@ export async function sendPushToUser(
 
   if (subs.length === 0) return;
 
-  const body = JSON.stringify(payload);
+  const { ttlSeconds = 60 * 60, ...content } = payload;
+  const body = JSON.stringify(content);
 
   const results = await Promise.allSettled(
     subs.map((sub) =>
@@ -121,7 +124,7 @@ export async function sendPushToUser(
           keys: { p256dh: sub.p256dh, auth: sub.auth },
         },
         body,
-        { TTL: 60 * 60 }, // 1 hour
+        { TTL: ttlSeconds },
       ),
     ),
   );

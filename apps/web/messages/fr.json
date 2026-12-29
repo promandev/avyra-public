@@ -1710,7 +1710,9 @@
       "cross_site": "Requête refusée car elle venait d'un autre site.",
       "conflict": "La banque a changé pendant que vous la modifiiez.",
       "invalid_bank": "La banque n'est pas valide.",
-      "question_running": "La question est en cours de traitement. Attendez la fin."
+      "question_running": "La question est en cours de traitement. Attendez la fin.",
+      "mail_auth": "Gmail a refusé cette adresse ou ce mot de passe.",
+      "mail_unreachable": "Impossible de se connecter à Gmail."
     },
     "bookmarklet": {
       "title": "Envoyer depuis LinkedIn",
@@ -1931,7 +1933,28 @@
         "future_date": "La date ne peut pas être future.",
         "note_too_long": "La note est trop longue.",
         "not_applicable": "Un CV général n’a pas de candidature."
-      }
+      },
+      "fromMail": "Depuis l’e-mail"
+    },
+    "mail": {
+      "title": "E-mail",
+      "connectMail": "Connecter l’e-mail",
+      "connect": "Connecter",
+      "cancel": "Annuler",
+      "address": "Adresse Gmail",
+      "password": "Mot de passe d’application",
+      "create": "En créer un dans Google",
+      "change": "Changer le mot de passe de {address}",
+      "checking": "Vérification…",
+      "checked": "Vérifié {date}",
+      "pending": "Pas encore vérifié",
+      "rejected": "Mot de passe refusé",
+      "lastFailed": "La dernière vérification a échoué",
+      "checkNow": "Vérifier maintenant",
+      "disconnect": "Déconnecter l’e-mail",
+      "disconnectConfirm": "Déconnecter l’e-mail ? Les entrées déjà ajoutées sont conservées.",
+      "busy": "Une vérification est déjà en cours.",
+      "failed": "L’opération n’a pas abouti."
     }
   },
   "kiosk": {

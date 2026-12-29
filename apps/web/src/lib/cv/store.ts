@@ -535,7 +535,7 @@ export async function retryQuestion(postingId: string, id: string): Promise<bool
 // página no pierde los retoques a medias (dependen de su updated_at).
 
 /** Entradas de todas las ofertas del usuario, sin las notas: es lo que pinta la lista. */
-async function listApplicationMarks(userId: string): Promise<Map<string, ApplicationMark[]>> {
+export async function listApplicationMarks(userId: string): Promise<Map<string, ApplicationMark[]>> {
   const rows = await getDb()
     .select({
       id: cvApplicationEvents.id,
@@ -564,6 +564,7 @@ export async function listApplicationEntries(postingId: string): Promise<Applica
       status: e.status,
       happenedOn: e.happenedOn,
       note: e.note,
+      source: e.source,
       createdAt: e.createdAt.toISOString(),
     })),
   );

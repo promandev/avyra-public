@@ -15,7 +15,8 @@ const config: NextConfig = {
   // and require() it at runtime from node_modules instead of bundling it.
   // drizzle-orm + postgres: also kept external so instrumentation.ts can import
   // them via dynamic import() at runtime (standalone node_modules path).
-  serverExternalPackages: ['argon2', 'drizzle-orm', 'postgres'],
+  // imapflow: carga ficheros propios en tiempo de ejecución, mejor sin empaquetar.
+  serverExternalPackages: ['argon2', 'drizzle-orm', 'postgres', 'imapflow'],
   experimental: {
     serverActions: {
       // Solo el origen oficial puede invocar Server Actions.
@@ -54,7 +55,7 @@ const config: NextConfig = {
       webpackConfig.plugins.push(
         new webpack.IgnorePlugin({
           resourceRegExp:
-            /^(postgres|drizzle-orm\/postgres-js(\/migrator)?|web-push|node:[a-z_/]+|http|https|net|tls|dns|zlib|stream|util|url|os|child_process)$/,
+            /^(postgres|drizzle-orm\/postgres-js(\/migrator)?|web-push|imapflow|node:[a-z_/]+|http|https|net|tls|dns|zlib|stream|util|url|os|child_process)$/,
         }),
       );
     }

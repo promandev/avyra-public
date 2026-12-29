@@ -239,6 +239,13 @@
       "when": 1797900000000,
       "tag": "0033_clip_recognition",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798500000000,
+      "tag": "0034_cv_mail_check",
+      "breakpoints": true
     }
   ]
 }

@@ -1312,6 +1312,8 @@ export const cvApplicationEvents = pgTable(
     status: text('status', { enum: CV_APPLICATION_STATUSES }).notNull(),
     happenedOn: date('happened_on').notNull(),
     note: text('note'),
+    /** Quién la escribió: el dueño a mano o la revisión del correo. */
+    source: text('source', { enum: ['manual', 'mail'] }).notNull().default('manual'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -1320,6 +1322,45 @@ export const cvApplicationEvents = pgTable(
       'cv_application_events_status_chk',
       sql`${t.status} IN ('sent', 'received', 'in_process', 'technical_test', 'offer', 'rejected', 'no_reply')`,
     ),
+  ],
+);
+
+/** Buzón que se revisa a diario en busca de respuestas. La contraseña va cifrada. */
+export const cvMailAccount = pgTable('cv_mail_account', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  address: text('address').notNull(),
+  passwordEnc: text('password_enc').notNull(),
+  /** Inicio de la última revisión completa: de ahí parte la siguiente. */
+  lastCheckedAt: timestamp('last_checked_at', { withTimezone: true }),
+  lastAttemptAt: timestamp('last_attempt_at', { withTimezone: true }),
+  failingSince: timestamp('failing_since', { withTimezone: true }),
+  /** Sólo el código del fallo, nunca texto del servidor ni de un correo. */
+  lastError: text('last_error'),
+  notifiedAt: timestamp('notified_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const CV_MAIL_OUTCOMES = ['recorded', 'doubtful', 'ignored'] as const;
+
+/** Correos ya examinados, sólo como huella: sirve para no apuntar dos veces el mismo. */
+export const cvMailMessages = pgTable(
+  'cv_mail_messages',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    messageHash: text('message_hash').notNull(),
+    threadHash: text('thread_hash'),
+    postingId: text('posting_id').references(() => cvPostings.id, { onDelete: 'set null' }),
+    outcome: text('outcome', { enum: CV_MAIL_OUTCOMES }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: 'cv_mail_messages_pk', columns: [t.userId, t.messageHash] }),
+    index('cv_mail_messages_created_idx').on(t.createdAt),
+    check('cv_mail_messages_outcome_chk', sql`${t.outcome} IN ('recorded', 'doubtful', 'ignored')`),
   ],
 );
 

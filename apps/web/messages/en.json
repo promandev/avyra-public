@@ -1710,7 +1710,9 @@
       "cross_site": "Request rejected because it came from another site.",
       "conflict": "The bank changed while you were editing it.",
       "invalid_bank": "The bank is not valid.",
-      "question_running": "The question is being answered. Wait for it to finish."
+      "question_running": "The question is being answered. Wait for it to finish.",
+      "mail_auth": "Gmail rejected that address or password.",
+      "mail_unreachable": "Could not connect to Gmail."
     },
     "bookmarklet": {
       "title": "Send from LinkedIn",
@@ -1931,7 +1933,28 @@
         "future_date": "The date cannot be in the future.",
         "note_too_long": "The note is too long.",
         "not_applicable": "A general CV has no application."
-      }
+      },
+      "fromMail": "From mail"
+    },
+    "mail": {
+      "title": "Mail",
+      "connectMail": "Connect mail",
+      "connect": "Connect",
+      "cancel": "Cancel",
+      "address": "Gmail address",
+      "password": "App password",
+      "create": "Create one in Google",
+      "change": "Change the password of {address}",
+      "checking": "Checking…",
+      "checked": "Checked {date}",
+      "pending": "Not checked yet",
+      "rejected": "Password rejected",
+      "lastFailed": "The last check failed",
+      "checkNow": "Check now",
+      "disconnect": "Disconnect mail",
+      "disconnectConfirm": "Disconnect mail? Recorded entries are kept.",
+      "busy": "A check is already running.",
+      "failed": "It could not be completed."
     }
   },
   "kiosk": {

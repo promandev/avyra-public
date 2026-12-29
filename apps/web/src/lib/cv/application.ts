@@ -33,6 +33,8 @@ export interface ApplicationMark {
 
 export interface ApplicationEntry extends ApplicationMark {
   note: string | null;
+  /** Escrita a mano o por la revisión del correo. */
+  source: 'manual' | 'mail';
 }
 
 export const isApplicationStatus = (value: unknown): value is ApplicationStatus =>

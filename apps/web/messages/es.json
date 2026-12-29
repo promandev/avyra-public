@@ -1710,7 +1710,9 @@
       "cross_site": "Petición rechazada por venir de otro sitio.",
       "conflict": "El banco ha cambiado mientras lo editabas.",
       "invalid_bank": "El banco no es válido.",
-      "question_running": "La pregunta se está contestando. Espera a que termine."
+      "question_running": "La pregunta se está contestando. Espera a que termine.",
+      "mail_auth": "Gmail ha rechazado esa dirección o contraseña.",
+      "mail_unreachable": "No se ha podido conectar con Gmail."
     },
     "bookmarklet": {
       "title": "Enviar desde LinkedIn",
@@ -1931,7 +1933,28 @@
         "future_date": "La fecha no puede ser futura.",
         "note_too_long": "La nota es demasiado larga.",
         "not_applicable": "Un CV general no tiene candidatura."
-      }
+      },
+      "fromMail": "Desde el correo"
+    },
+    "mail": {
+      "title": "Correo",
+      "connectMail": "Conectar correo",
+      "connect": "Conectar",
+      "cancel": "Cancelar",
+      "address": "Dirección de Gmail",
+      "password": "Contraseña de aplicación",
+      "create": "Crear una en Google",
+      "change": "Cambiar la contraseña de {address}",
+      "checking": "Revisando…",
+      "checked": "Revisado {date}",
+      "pending": "Sin revisar todavía",
+      "rejected": "Contraseña rechazada",
+      "lastFailed": "La última revisión falló",
+      "checkNow": "Revisar ahora",
+      "disconnect": "Desconectar el correo",
+      "disconnectConfirm": "¿Desconectar el correo? Lo ya apuntado se conserva.",
+      "busy": "Ya se está revisando.",
+      "failed": "No se ha podido completar."
     }
   },
   "kiosk": {

@@ -660,6 +660,31 @@ export async function register() {
         );
         CREATE INDEX IF NOT EXISTS "cv_application_events_posting_idx" ON "cv_application_events" ("posting_id", "happened_on", "created_at");
 
+        -- Revisión del correo de las candidaturas (0034). source la lee todo el seguimiento.
+        CREATE TABLE IF NOT EXISTS "cv_mail_account" (
+          "user_id" text PRIMARY KEY NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+          "address" text NOT NULL,
+          "password_enc" text NOT NULL,
+          "last_checked_at" timestamp with time zone,
+          "last_attempt_at" timestamp with time zone,
+          "failing_since" timestamp with time zone,
+          "last_error" text,
+          "notified_at" timestamp with time zone,
+          "created_at" timestamp with time zone NOT NULL DEFAULT now()
+        );
+        CREATE TABLE IF NOT EXISTS "cv_mail_messages" (
+          "user_id" text NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+          "message_hash" text NOT NULL,
+          "thread_hash" text,
+          "posting_id" text REFERENCES "cv_postings"("id") ON DELETE SET NULL,
+          "outcome" text NOT NULL,
+          "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+          CONSTRAINT "cv_mail_messages_pk" PRIMARY KEY ("user_id", "message_hash"),
+          CONSTRAINT "cv_mail_messages_outcome_chk" CHECK ("outcome" IN ('recorded', 'doubtful', 'ignored'))
+        );
+        CREATE INDEX IF NOT EXISTS "cv_mail_messages_created_idx" ON "cv_mail_messages" ("created_at");
+        ALTER TABLE "cv_application_events" ADD COLUMN IF NOT EXISTS "source" text NOT NULL DEFAULT 'manual';
+
         -- Modo «Fuera de casa» (0031). No es crítica: sin ella no se enseña en el menú.
         CREATE TABLE IF NOT EXISTS "away_mode" (
           "household_id" text PRIMARY KEY NOT NULL REFERENCES "households"("id") ON DELETE CASCADE,
@@ -699,6 +724,7 @@ export async function register() {
   startPrinterAlertTracker();
   startFamilyReminderTracker();
   startCvQueue();
+  startCvMailCheck();
   startAwayMode();
   startClipRecognition();
   startCameraModeGuard();
@@ -821,6 +847,28 @@ function startCvQueue() {
       }
     })();
   }, EVERY_MS);
+
+  timer.unref?.();
+}
+
+/**
+ * Revisión diaria del correo de las candidaturas. La hora, los reintentos y lo
+ * que quedó pendiente tras un apagón se deciden con lo guardado en la base.
+ */
+function startCvMailCheck() {
+  const timer = setInterval(() => {
+    void (async () => {
+      try {
+        // La guarda va pegada al import para que la compilación Edge lo descarte.
+        if (process.env.NEXT_RUNTIME === 'nodejs') {
+          const { mailChecker } = await import('@/lib/cv/mail/runtime');
+          await mailChecker().tick();
+        }
+      } catch (err) {
+        console.error('[cv-mail] Tick failed:', err instanceof Error ? err.message : err);
+      }
+    })();
+  }, 10 * 60 * 1000);
 
   timer.unref?.();
 }

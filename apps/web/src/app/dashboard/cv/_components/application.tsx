@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Loader2, Plus, Trash2 } from 'lucide-react';
+import { Loader2, Mail, Plus, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import {
@@ -183,6 +183,9 @@ export function Application({ postingId }: { postingId: string }) {
                     <p className="min-w-0 flex-1 text-base sm:text-sm">
                       <span className="font-medium">{t(`status.${e.status}`)}</span>
                       <span className="ml-2 text-sm text-muted-foreground tnum">{day(e.happenedOn)}</span>
+                      {e.source === 'mail' && (
+                        <Mail role="img" aria-label={t('fromMail')} className="ml-2 inline size-3.5 text-muted-foreground" />
+                      )}
                     </p>
                     <button
                       type="button"

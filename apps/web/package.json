@@ -1,6 +1,6 @@
 {
   "name": "@pradomotica/web",
-  "version": "0.33.2",
+  "version": "0.34.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -25,6 +25,7 @@
     "hls.js": "^1.6.16",
     "holy-loader": "^2.3.5",
     "ical.js": "^2.2.1",
+    "imapflow": "2.15.1",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.468.0",
     "next": "^16.2.6",
