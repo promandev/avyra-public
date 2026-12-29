@@ -72,7 +72,7 @@ export async function HomeHero({ name, overview, className = '' }: HomeHeroProps
     // Dos columnas: el texto y la cifra. En móvil la cifra sube a la línea del
     // saludo y el titular ocupa todo el ancho, para no robarle sitio a lo que
     // se toca; desde `sm` la cifra queda a la derecha del titular.
-    <header className={`grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-6 gap-y-2 sm:gap-x-12 ${className}`}>
+    <header className={`grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-6 gap-y-2 sm:items-end sm:gap-x-12 ${className}`}>
       <div className="col-start-1 row-start-1 min-w-0">
         <Greeting name={name} />
       </div>

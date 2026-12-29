@@ -52,10 +52,12 @@ export function GenericCvs({ items }: { items: GenericCv[] }) {
               onClick={() => void download(lang)}
               disabled={preparing !== null}
               aria-label={t('download', { language: t(`lang.${lang}`) })}
-              className="inline-flex min-h-10 items-center gap-1.5 pl-3.5 pr-3 text-sm transition hover:bg-accent/40 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-8"
+              className="inline-flex min-h-10 items-center gap-1.5 pl-3 pr-2.5 text-sm transition hover:bg-accent/40 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-8 sm:pl-3.5 sm:pr-3"
             >
               {preparing === lang ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
-              {t(`lang.${lang}`)}
+              {/* En móvil, la abreviatura: con el nombre entero los dos botones no caben en una línea. */}
+              <span className="uppercase sm:hidden">{lang}</span>
+              <span className="hidden sm:inline">{t(`lang.${lang}`)}</span>
             </button>
             <Link
               href={`/dashboard/cv/${id}`}

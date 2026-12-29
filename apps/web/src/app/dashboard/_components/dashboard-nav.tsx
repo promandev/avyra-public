@@ -466,10 +466,11 @@ export function DashboardNav({
 
       {/* ── Mobile top bar ─────────────────────────────────── */}
       <header className="fixed inset-x-0 top-0 z-40 flex animate-fade-in-down items-center justify-between border-b border-border/50 bg-card/70 px-4 py-3 backdrop-blur-xl md:hidden">
-        <Link href="/dashboard" className="flex items-center transition-opacity hover:opacity-80">
+        {/* Los márgenes negativos quitan el aire del logo y del botón: lo que se ve queda a ras del contenido. */}
+        <Link href="/dashboard" className="-ml-[3px] flex items-center transition-opacity hover:opacity-80">
           <AvyraLogo markSize={24} markClassName="text-foreground" wordmarkClassName="text-foreground text-[13px] font-medium" />
         </Link>
-        <div className="flex items-center gap-1">
+        <div className="-mr-1.5 flex items-center gap-1">
           <ThemeToggle />
           <button
             type="button"
