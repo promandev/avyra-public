@@ -13,6 +13,8 @@
  *  - luz         → la cámara pasó de noche a día (o al revés) y no se movió nada
  *                  más. No avisa ni cuenta como movimiento: lo que venga detrás
  *                  avisa como si esto no hubiera pasado.
+ *  - quieto      → no se mueve nada en todo el clip y la luz no cambia. Igual que la
+ *                  luz: se guarda, pero ni avisa ni cuenta.
  *  - Como mucho un aviso de cada tipo por episodio.
  *
  * Un episodio es la cadena de detecciones de la misma cámara con una pausa de
@@ -25,12 +27,13 @@ export type CameraDetectionType = 'motion' | 'sound' | 'human' | 'animal';
 
 /**
  * Qué tiene de particular un movimiento sin nadie: `light`, sólo cambió la luz del
- * día; `still`, no se movió nada en todo el clip.
+ * día; `still`, no se movió nada en todo el clip; `dimming`, tampoco, pero el brillo
+ * de la imagen entera sí cambió: puede ser una lámpara.
  */
-export type MotionNote = 'light' | 'still' | null;
+export type MotionNote = 'light' | 'still' | 'dimming' | null;
 
 export interface PastDetection {
-  /** Un tipo de detección, o 'light' si el clip era un cambio de luz. */
+  /** Un tipo de detección; 'light' si el clip era un cambio de luz, 'still' si nada se movía. */
   type: string;
   /** Una persona con una mascota se guarda como persona, pero el episodio tiene las dos. */
   hasPet?: boolean;
@@ -103,6 +106,7 @@ export function decideCameraAlert(
   if (episode.has('sound')) return silent('clip de un sonido ya avisado');
   if (episode.has('motion')) return silent('movimiento ya avisado en este episodio');
   if (note === 'light') return silent('cambio de luz del día');
-  if (note === 'still' && episode.has('light')) return silent('nada se mueve tras el cambio de luz');
+  if (note === 'still') return silent('no se mueve nada');
+  if (note === 'dimming' && episode.has('light')) return silent('nada se mueve tras el cambio de luz');
   return alert('movimiento sin identificar');
 }

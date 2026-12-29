@@ -65,7 +65,7 @@ CLOSE_SIDE = 0.5
 # revés) cambia toda la imagen y la cámara lo toma por movimiento.
 INFRARED_COLOR = 1.5
 # Fotogramas de la pista pequeña que tarda en asentarse la imagen tras el cambio.
-SETTLE = 12
+SETTLE = 20
 # La luz ya va cambiando un poco antes del salto.
 UNSETTLE = 4
 # Un tramo más corto no dice nada; en total hacen falta 5 segundos de imagen quieta.
@@ -74,6 +74,11 @@ MIN_STILL = 20
 # Si el salto fue justo antes, el clip empieza con casi toda la imagen aclarándose u
 # oscureciéndose a la vez. Nadie que pase por delante hace eso.
 ALL_AT_ONCE = 0.8
+# Se da por asentada cuando su brillo queda así de cerca del que tendrá al final.
+SETTLED = 0.06
+# Una lámpara que aclara toda la habitación por igual no «mueve» nada, pero cambia el
+# brillo medio más que esto.
+STEADY = 1.1
 
 COCO_PERSON = 0
 COCO_PETS = (15, 16)  # gato, perro
@@ -246,6 +251,33 @@ def starts_settling(frames, after=SETTLE):
     return max(float((change > DIFF_LEVEL).mean()), float((change < -DIFF_LEVEL).mean())) >= ALL_AT_ONCE
 
 
+def settling_frames(frames):
+    """Fotogramas del principio en los que la imagen entera se está asentando.
+
+    La pista grande empieza unos segundos antes que la pequeña, y a veces sólo ella
+    trae el final del cambio de luz que hizo saltar la grabación.
+    """
+    levels = [float(image.mean()) for image in frames.small]
+    if len(levels) < 4:
+        return 0
+    half = len(levels) // 2
+    final = float(np.median(levels[half:]))
+    count = 0
+    while count < half and abs(levels[count] - final) > SETTLED * final:
+        count += 1
+    if count == 0:
+        return 0
+    change = frames.small[0].astype(np.int16) - frames.small[count]
+    at_once = max(float((change > DIFF_LEVEL).mean()), float((change < -DIFF_LEVEL).mean()))
+    return count if at_once >= ALL_AT_ONCE else 0
+
+
+def steady(frames):
+    """¿Tiene el clip el mismo brillo de principio a fin?"""
+    levels = [float(image.mean()) for image in frames.small]
+    return bool(levels) and max(levels) <= STEADY * max(1.0, min(levels))
+
+
 def only_light_changed(frames):
     """La cámara pasó de infrarrojo a color, o al revés, y no se movió nada más.
 
@@ -373,25 +405,29 @@ class Recognizer:
             if clear and max(near_persons) < PERSON_DOUBT:
                 is_pet, pets = True, near_pets
         second = not is_person and not is_pet
-        light = still = False
+        light = still = even = False
         if second:
             # Cada pista decide por su cuenta: sumar sus recortes daba personas falsas.
             top = max(persons, default=0.0)
-            moved = moves(frames.part(int(starts_settling(frames, after=1)), len(frames)))
+            settling = settling_frames(frames)
+            moved = moves(frames.part(settling, len(frames)))
+            even = settling == 0 and steady(frames)
             del frames
             frames = read_small_frames(path)
             persons, pets = judge(frames, gap=4)
             still = len(frames) > 0 and not moved and not moves(frames)
+            even = even and steady(frames)
             is_person, is_pet = decide(persons, pets)
             if is_pet and not is_person and top >= PERSON_DOUBT:
                 is_pet = False
             if not is_person and not is_pet and max([top, *persons]) < PERSON_DOUBT:
-                light = only_light_changed(frames)
+                light = only_light_changed(frames) or (still and settling > 0)
         return {
             'person': is_person,
             'pet': is_pet,
             'light': light,
             'still': still and not light,
+            'steady': even,
             'personScore': round(sorted(persons, reverse=True)[1], 3) if len(persons) > 1 else 0.0,
             'petScore': round(max(pets, default=0.0), 3),
             'second': second,

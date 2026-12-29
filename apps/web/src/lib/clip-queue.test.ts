@@ -11,9 +11,10 @@ import {
   type ClassifyResult,
   type ClipQueueDeps,
   type PendingClip,
+  type QuietClip,
 } from './clip-queue.ts';
 
-type Row = PendingClip & { open: boolean; type: CameraDetectionType; hasPet: boolean; light?: boolean };
+type Row = PendingClip & { open: boolean; type: CameraDetectionType; hasPet: boolean; quiet?: QuietClip | null };
 
 /** Una casa de mentira: SD, base de datos y reconocedor en memoria. */
 function house(start: string) {
@@ -74,17 +75,17 @@ function house(start: string) {
       return h.seen[ref] ?? { ok: true, seen: { person: false, pet: false } };
     },
     twilight: async () => h.twilight,
-    finish: async (id, type, seen, light) => {
+    finish: async (id, type, seen, quiet) => {
       const row = rows.find((r) => r.id === id);
       if (!row?.open) return false;
-      Object.assign(row, { open: false, type, hasPet: seen?.pet ?? false, light });
+      Object.assign(row, { open: false, type, hasPet: seen?.pet ?? false, quiet });
       return true;
     },
     history: async (deviceId, since, exceptId): Promise<PastDetection[]> =>
       rows.filter((r) => !r.open && r.deviceId === deviceId && r.id !== exceptId && r.occurredAt >= since)
         .map((r) => ({
           ...r,
-          type: r.light ? 'light' : r.type,
+          type: r.quiet ?? r.type,
           endedAt: (r.clipRef && parseClipRef(r.clipRef)?.end) || undefined,
         })),
     alert: async (_row, type, decision) => { if (decision.notify) h.alerts.push(`${type}:${decision.audience}`); },
@@ -129,6 +130,30 @@ test('daybreak is silent, the still clip after it too, and a later movement aler
   }
   assert.deepEqual(h.alerts, []);
   h.clips.push(moved);
+  h.webhook();
+  await drainClips(deps);
+  assert.deepEqual(h.alerts, ['motion:all']);
+});
+
+test('a clip where nothing moves is silent and a later movement alerts', async () => {
+  const { h, deps } = house('2026-12-28T02:32:02Z');
+  const [still, moved] = ['31M25S35', '32M00S60'].map((n) => `2026Y12M28D02H/E1${n}.mp4`) as [string, string];
+  h.seen[still] = { ok: true, seen: { person: false, pet: false, still: true, steady: true } };
+  h.clips = [still];
+  h.webhook();
+  await drainClips(deps);
+  assert.deepEqual([h.alerts, h.rows[0]!.quiet], [[], 'still']);
+  h.wait(60_000);
+  h.clips.push(moved);
+  h.webhook();
+  await drainClips(deps);
+  assert.deepEqual(h.alerts, ['motion:all']);
+});
+
+test('nothing moves but the whole room gets brighter: it alerts', async () => {
+  const { h, deps } = house('2026-12-28T19:26:10Z');
+  h.clips = [`${dir}/E125M00S60.mp4`];
+  h.seen[h.clips[0]!] = { ok: true, seen: { person: false, pet: false, still: true, steady: false } };
   h.webhook();
   await drainClips(deps);
   assert.deepEqual(h.alerts, ['motion:all']);

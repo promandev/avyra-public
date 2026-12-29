@@ -54,7 +54,12 @@ export interface Recognized {
   light?: boolean;
   /** No se movió nada en todo el clip. */
   still?: boolean;
+  /** Y además el brillo de la imagen fue el mismo todo el rato. */
+  steady?: boolean;
 }
+
+/** Clips sin nadie que se guardan aparte: no avisan ni cuentan como movimiento. */
+export type QuietClip = 'light' | 'still';
 
 /** `retry`: puede salir a la próxima. `bad`: este clip no se podrá leer nunca. */
 export type ClassifyResult = { ok: true; seen: Recognized } | { ok: false; retry: boolean; error: string };
@@ -76,7 +81,7 @@ export interface ClipQueueDeps {
   /** ¿Está amaneciendo o anocheciendo en casa? `false` si no se sabe. */
   twilight(deviceId: string, at: Date): Promise<boolean>;
   /** Cierra la fila sólo si seguía pendiente; `false` si otro se adelantó. */
-  finish(id: string, type: CameraDetectionType, seen: Recognized | null, light: boolean): Promise<boolean>;
+  finish(id: string, type: CameraDetectionType, seen: Recognized | null, quiet: QuietClip | null): Promise<boolean>;
   /** Detecciones ya cerradas de esa cámara desde esa hora. */
   history(deviceId: string, since: Date, exceptId: string): Promise<PastDetection[]>;
   alert(row: PendingClip, type: CameraDetectionType, decision: AlertDecision): Promise<void>;
@@ -140,11 +145,12 @@ async function close(row: PendingClip, seen: Recognized | null, deps: ClipQueueD
     // Encender una lámpara de noche hace lo mismo, y con la casa vacía hay que avisar.
     if (await deps.twilight(row.deviceId, at)) note = 'light';
   } else if (type === 'motion' && seen?.still) {
-    note = 'still';
+    note = seen.steady ? 'still' : 'dimming';
   }
   const decision = decideCameraAlert(type, history, at, note, start);
-  const light = note === 'light' || (note === 'still' && episodeTypes(history, at, start).has('light'));
-  if (!(await deps.finish(row.id, type, seen, light))) return;
+  const afterLight = note === 'dimming' && episodeTypes(history, at, start).has('light');
+  const quiet = note === 'light' || afterLight ? 'light' : note === 'still' ? 'still' : null;
+  if (!(await deps.finish(row.id, type, seen, quiet))) return;
   await deps.alert(row, type, decision);
 }
 

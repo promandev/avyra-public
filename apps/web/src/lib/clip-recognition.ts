@@ -82,7 +82,7 @@ async function classify(deviceId: string, clipRef: string): Promise<ClassifyResu
       await res.body?.cancel().catch(() => undefined);
       return { ok: false, retry: res.status === 503, error: `Reconocedor: HTTP ${res.status}` };
     }
-    const seen = (await res.json()) as Record<'person' | 'pet' | 'light' | 'still', unknown>;
+    const seen = (await res.json()) as Record<'person' | 'pet' | 'light' | 'still' | 'steady', unknown>;
     console.log(`[clips] ${deviceId.slice(-6)} ${clipRef} ${JSON.stringify(seen)}`);
     return {
       ok: true,
@@ -91,6 +91,7 @@ async function classify(deviceId: string, clipRef: string): Promise<ClassifyResu
         pet: seen.pet === true,
         light: seen.light === true,
         still: seen.still === true,
+        steady: seen.steady === true,
       },
     };
   } catch (err) {
@@ -157,7 +158,7 @@ export async function closedDetections(deviceId: string, since: Date, exceptId?:
     );
   return rows.map(({ recognition, clipRef, ...row }) => ({
     ...row,
-    type: recognition === 'light' ? 'light' : row.type,
+    type: recognition === 'light' || recognition === 'still' ? recognition : row.type,
     endedAt: (clipRef && parseClipRef(clipRef)?.end) || undefined,
   }));
 }
@@ -255,12 +256,12 @@ const deps: ClipQueueDeps = {
   },
   classify,
   twilight,
-  async finish(id, type, seen, light) {
+  async finish(id, type, seen, quiet) {
     const closed = await getDb()
       .update(cameraMotionEvents)
       .set({
         type,
-        recognition: light ? 'light' : seen ? 'done' : 'failed',
+        recognition: quiet ?? (seen ? 'done' : 'failed'),
         hasPerson: seen?.person ?? false,
         hasPet: seen?.pet ?? false,
       })

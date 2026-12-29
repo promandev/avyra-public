@@ -138,6 +138,23 @@ class LightTest(unittest.TestCase):
     def test_a_lamp_is_not_a_switch(self):
         self.assertFalse(rec.only_light_changed(small_track([1.0] * 30 + [1.3] * 30)))
 
+    def test_exposure_that_takes_five_seconds_to_settle(self):
+        levels = [1.0] * 6 + [1.5, 1.3, 1.2, 1.15] + [1.1] * 10 + [1.0] * 60
+        frames = small_track(levels, night=lambda n: n >= 6)
+        for n in range(16, 24):  # lo que tarda en aclararse una zona oscura
+            frames.small[n][180:210, 200:240] = 90 if n < 22 else 200
+        for n in range(24, len(frames)):
+            frames.small[n][180:210, 200:240] = 200
+        self.assertTrue(rec.only_light_changed(frames))
+
+    def test_only_the_big_track_catches_the_switch(self):
+        self.assertEqual(rec.settling_frames(small_track([1.7, 1.3, 1.2] + [1.0] * 37)), 3)
+        self.assertEqual(rec.settling_frames(small_track([1.0] * 40)), 0)
+
+    def test_a_lamp_that_lights_the_whole_room_is_not_steady(self):
+        self.assertFalse(rec.steady(small_track([1.0] * 30 + [1.3] * 30)))
+        self.assertTrue(rec.steady(small_track([1.0] * 60)))
+
     def test_exposure_does_not_move_anything(self):
         self.assertFalse(rec.moves(small_track(np.linspace(1.12, 1.0, 60))))
         self.assertTrue(rec.moves(small_track([1.0] * 60, ball=range(30, 45))))
@@ -188,7 +205,7 @@ class ServiceTest(unittest.TestCase):
     def test_nothing_moving(self):
         status, body = self.classify(clip(small=True))
         self.assertEqual((status, body['person'], body['pet'], body['second']), (200, False, False, True), body)
-        self.assertEqual((body['still'], body['light']), (True, False), body)
+        self.assertEqual((body['still'], body['light'], body['steady']), (True, False, True), body)
 
     def test_daybreak(self):
         body = self.classify(clip(small=True, seconds=16, night=5))[1]

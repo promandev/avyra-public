@@ -1,7 +1,7 @@
 """Servicio HTTP interno: recibe un clip MP4 y dice si hay una persona o una mascota.
 
     GET  /health    → 200 {"ok": true, "model": "..."}
-    POST /classify  → cuerpo MP4; 200 {"person": bool, "pet": bool, "light": bool, "still": bool, ...}
+    POST /classify  → cuerpo MP4; 200 {"person": bool, "pet": bool, "light": bool, "still": bool, "steady": bool, ...}
 
 Sólo lo llama `app` por la red interna de Docker. No conoce cámaras ni
 contraseñas, no guarda nada y procesa un clip cada vez.
