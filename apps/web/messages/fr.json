@@ -1834,7 +1834,9 @@
         "hint": "Le **gras** est conservé.",
         "compile": "Recompiler la lettre",
         "regenerate": "Générer à nouveau",
-        "regenerateConfirm": "Générer une nouvelle lettre ? Vos retouches seront perdues."
+        "regenerateConfirm": "Générer une nouvelle lettre ? Vos retouches seront perdues.",
+        "open": "Voir et modifier",
+        "close": "Masquer"
       },
       "fields": {
         "title": "Détails de l'offre",
@@ -1846,8 +1848,7 @@
         "cancel": "Annuler",
         "created": "Créée",
         "bankVersion": "Version de la banque",
-        "bankNewer": "(la v{version} existe désormais)",
-        "postingText": "Texte de l'offre"
+        "bankNewer": "(la v{version} existe désormais)"
       },
       "questions": {
         "title": "Questions du processus de recrutement",
@@ -1872,6 +1873,20 @@
         "questions": "Questions",
         "cv": "CV",
         "posting": "Offre"
+      },
+      "fullPosting": "Offre complète",
+      "facts": {
+        "title": "L’essentiel",
+        "company": "Entreprise",
+        "location": "Lieu",
+        "workMode": "Mode de travail",
+        "salary": "Rémunération",
+        "technologies": "Technologies",
+        "highlights": "Poste et avantages",
+        "missing": "Non indiqué dans l’offre",
+        "pending": "Extraction des points importants de l’offre…",
+        "failed": "Impossible d’extraire les points importants : {reason}",
+        "retry": "Réessayer"
       }
     },
     "editor": {

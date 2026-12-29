@@ -1,4 +1,5 @@
 import type { ApplicationMark } from '@/lib/cv/application';
+import type { PostingFacts } from '@/lib/cv/facts';
 
 /**
  * Peticiones y tipos compartidos por los componentes de la sección Currículum.
@@ -92,6 +93,9 @@ export interface PostingDetail {
   approach: string | null;
   gaps: string[];
   editorialWarnings: string[];
+  /** null mientras no se han sacado, si fallaron (`factsError`) o si no hay texto. */
+  facts: PostingFacts | null;
+  factsError: string | null;
   letterRequested: boolean;
   letterText: string | null;
   bankVersion: number | null;

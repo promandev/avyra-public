@@ -246,6 +246,13 @@
       "when": 1798500000000,
       "tag": "0034_cv_mail_check",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798600000000,
+      "tag": "0035_cv_posting_facts",
+      "breakpoints": true
     }
   ]
 }

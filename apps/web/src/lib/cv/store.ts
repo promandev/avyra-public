@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, desc, eq, inArray, lt, ne, notInArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lt, ne, notInArray, sql } from 'drizzle-orm';
 
 import { cvApplicationEvents, cvBankVersions, cvFiles, cvPostings, cvQuestions, getDb, type CvFileKind, type CvPosting } from '@pradomotica/db';
 import { newId } from '../id';
@@ -19,6 +19,8 @@ import { classifyChange, FIRST_LABEL, labelOf, nextLabel } from './version-label
 
 const GENERATED_CV = ['cv_pdf', 'cv_tex'] as const;
 const GENERATED_LETTER = ['letter_pdf', 'letter_tex'] as const;
+/** Ofertas de verdad con texto: las únicas de las que se sacan datos clave. */
+const hasText = sql`${cvPostings.kind} = 'posting' and btrim(coalesce(${cvPostings.postingText}, '')) <> ''`;
 
 async function fileKinds(postingId: string): Promise<Set<string>> {
   const rows = await getDb().select({ kind: cvFiles.kind }).from(cvFiles).where(eq(cvFiles.postingId, postingId));
@@ -374,6 +376,8 @@ export async function getPostingDetail(userId: string, id: string) {
     approach: posting.approach,
     gaps: posting.gaps ?? [],
     editorialWarnings: posting.editorialWarnings ?? [],
+    facts: posting.facts ?? null,
+    factsError: posting.factsError,
     letterRequested: posting.letterRequested,
     letterText: posting.letterText,
     bankVersion: posting.bankVersion,
@@ -449,6 +453,16 @@ export async function requeuePosting(userId: string, id: string, opts: { fresh?:
     await db.delete(cvFiles).where(and(eq(cvFiles.postingId, id), inArray(cvFiles.kind, [...GENERATED_LETTER])));
   }
   await db.update(cvPostings).set(set).where(and(eq(cvPostings.userId, userId), eq(cvPostings.id, id)));
+}
+
+/** Olvida los datos clave (o el error) para que la cola los vuelva a sacar; false si no hay oferta con texto. */
+export async function requeueFacts(userId: string, id: string): Promise<boolean> {
+  const rows = await getDb()
+    .update(cvPostings)
+    .set({ facts: null, factsError: null })
+    .where(and(eq(cvPostings.userId, userId), eq(cvPostings.id, id), hasText))
+    .returning({ id: cvPostings.id });
+  return rows.length > 0;
 }
 
 /**
@@ -617,7 +631,7 @@ export async function upsertImportedPosting(userId: string, slug: string, p: Imp
   const db = getDb();
   return db.transaction(async (tx) => {
     const [existing] = await tx
-      .select({ id: cvPostings.id, status: cvPostings.status })
+      .select({ id: cvPostings.id, status: cvPostings.status, postingText: cvPostings.postingText })
       .from(cvPostings)
       .where(and(eq(cvPostings.userId, userId), eq(cvPostings.slug, slug)))
       .limit(1);
@@ -641,7 +655,9 @@ export async function upsertImportedPosting(userId: string, slug: string, p: Imp
     if (existing) {
       if (existing.status === 'selecting' || existing.status === 'rendering') throw new CvPostingBusy();
       id = existing.id;
-      await tx.update(cvPostings).set(fields).where(eq(cvPostings.id, id));
+      // Con otro texto, los datos clave guardados ya no valen.
+      const facts = existing.postingText === p.postingText ? {} : { facts: null, factsError: null };
+      await tx.update(cvPostings).set({ ...fields, ...facts }).where(eq(cvPostings.id, id));
       await tx.delete(cvFiles).where(and(eq(cvFiles.postingId, id), eq(cvFiles.kind, 'attachment')));
     } else {
       id = newId();
@@ -741,6 +757,24 @@ export const cvJobStore: CvJobStore = {
       .returning();
     if (!row) return null;
     return toJob(row, await fileKinds(row.id));
+  },
+
+  async nextWithoutFacts() {
+    const [row] = await getDb()
+      .select({ id: cvPostings.id, postingText: cvPostings.postingText, url: cvPostings.url })
+      .from(cvPostings)
+      .where(and(hasText, isNull(cvPostings.facts), isNull(cvPostings.factsError)))
+      .orderBy(desc(cvPostings.createdAt))
+      .limit(1);
+    return row ? { ...row, postingText: row.postingText ?? '' } : null;
+  },
+
+  // Sin tocar updated_at: la página perdería los retoques a medias de la selección.
+  async saveFacts(job, outcome) {
+    await getDb()
+      .update(cvPostings)
+      .set(outcome.ok ? { facts: outcome.facts, factsError: null } : { factsError: outcome.code })
+      .where(and(eq(cvPostings.id, job.id), eq(cvPostings.postingText, job.postingText)));
   },
 
   async setStatus(id, status) {

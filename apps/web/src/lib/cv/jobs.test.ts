@@ -8,7 +8,9 @@ import {
   cvNotification,
   cvQuestionNotification,
   runCvJob,
+  type CvFactsJob,
   type CvJob,
+  type FactsOutcome,
   type CvJobStore,
   type CvQuestionJob,
   type GeneratedFile,
@@ -72,7 +74,11 @@ function makeQuestion(id: string, over: Partial<QuestionRow> = {}): QuestionRow 
   };
 }
 
-function makeStore(rows: Row[], withBank = true, questions: QuestionRow[] = []) {
+interface FactsRow extends CvFactsJob {
+  outcome?: FactsOutcome;
+}
+
+function makeStore(rows: Row[], withBank = true, questions: QuestionRow[] = [], facts: FactsRow[] = []) {
   const statuses: string[] = [];
   const store: CvJobStore & { rows: Row[]; statuses: string[] } = {
     rows,
@@ -99,6 +105,14 @@ function makeStore(rows: Row[], withBank = true, questions: QuestionRow[] = []) 
         hasCvPdf: next.files.some((f) => f.kind === 'cv_pdf'),
         hasLetterPdf: next.files.some((f) => f.kind === 'letter_pdf'),
       };
+    },
+    async nextWithoutFacts() {
+      const next = facts.find((f) => !f.outcome) ?? null;
+      if (next) statuses.push(`${next.id}:facts`);
+      return next;
+    },
+    async saveFacts(job, outcome) {
+      facts.find((f) => f.id === job.id)!.outcome = outcome;
     },
     async setStatus(id, status) {
       rows.find((r) => r.id === id)!.status = status;
@@ -458,6 +472,36 @@ test('question failures keep a readable code', async () => {
   assert.equal(await run({ ok: false, code: 'usage_limit', message: 'limit' }), 'usage_limit');
   assert.equal(await run({ ok: true, output: { answer: ' ', notes: [] }, models: [] }), 'invalid_output');
   assert.equal(await run(null, false), 'no_bank');
+});
+
+const FACTS = { company: 'Contoso Ltd', location: 'Madrid', workMode: 'Remoto', salary: '', technologies: ['React'], highlights: ['Contrato indefinido.'] };
+
+test('key facts are read after everything that is waiting, without notifying', async () => {
+  const facts: FactsRow[] = [{ id: 'f1', postingText: POSTING, url: null }, { id: 'f2', postingText: POSTING, url: null }];
+  const store = makeStore([makeRow('a')], true, [makeQuestion('q1')], facts);
+  const worker = makeWorker([
+    { ok: true, output: { answer: 'React.', notes: [] }, models: [] },
+    { ok: true, output: answerFor(selectionEn), models: [] },
+    { ok: true, output: FACTS, models: [] },
+    { ok: true, output: FACTS, models: [] },
+  ]);
+  let notified = 0;
+  await createCvQueue(deps(store, worker, { notify: async () => void notified++, notifyQuestion: async () => void notified++ })).kick();
+  assert.deepEqual(store.statuses, ['q1:answering', 'a:selecting', 'a:rendering', 'f1:facts', 'f2:facts']);
+  assert.deepEqual(facts.map((f) => f.outcome), [{ ok: true, facts: FACTS }, { ok: true, facts: FACTS }]);
+  assert.equal(notified, 2);
+});
+
+test('failed key facts keep their code and do not stop the rest', async () => {
+  const facts: FactsRow[] = ['f1', 'f2', 'f3'].map((id) => ({ id, postingText: POSTING, url: null }));
+  const store = makeStore([], false, [], facts);
+  const worker = makeWorker([
+    { ok: false, code: 'usage_limit', message: 'limit' },
+    { ok: true, output: { company: 'x' }, models: [] },
+    { ok: true, output: FACTS, models: [] },
+  ]);
+  await createCvQueue(deps(store, worker)).kick();
+  assert.deepEqual(facts.map((f) => (f.outcome!.ok ? 'ok' : f.outcome!.code)), ['usage_limit', 'invalid_output', 'ok']);
 });
 
 test('the question notification opens its posting', () => {

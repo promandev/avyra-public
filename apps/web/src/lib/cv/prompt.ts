@@ -77,7 +77,7 @@ answer
 notes
 - For the candidate only, always in Spanish, one short sentence each: what the bank does not cover and what he must confirm or fill in. Empty list when there is nothing to flag.`;
 
-function postingBlock(postingText: string, url?: string | null): string {
+export function postingBlock(postingText: string, url?: string | null): string {
   const text = postingText.trim();
   if (text.length > MAX_POSTING_CHARS) {
     throw new Error(`The posting is longer than ${MAX_POSTING_CHARS} characters`);

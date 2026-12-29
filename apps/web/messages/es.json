@@ -1834,7 +1834,9 @@
         "hint": "**negrita** se respeta.",
         "compile": "Recompilar carta",
         "regenerate": "Volver a generar",
-        "regenerateConfirm": "¿Generar una carta nueva? Se perderán tus retoques."
+        "regenerateConfirm": "¿Generar una carta nueva? Se perderán tus retoques.",
+        "open": "Ver y editar",
+        "close": "Ocultar"
       },
       "fields": {
         "title": "Datos de la oferta",
@@ -1846,8 +1848,7 @@
         "cancel": "Cancelar",
         "created": "Creada",
         "bankVersion": "Versión del banco",
-        "bankNewer": "(ya existe la v{version})",
-        "postingText": "Texto de la oferta"
+        "bankNewer": "(ya existe la v{version})"
       },
       "questions": {
         "title": "Preguntas del proceso",
@@ -1872,6 +1873,20 @@
         "questions": "Preguntas",
         "cv": "CV",
         "posting": "Oferta"
+      },
+      "fullPosting": "Oferta completa",
+      "facts": {
+        "title": "Lo importante",
+        "company": "Empresa",
+        "location": "Ubicación",
+        "workMode": "Modalidad",
+        "salary": "Retribución",
+        "technologies": "Tecnologías",
+        "highlights": "Puesto y beneficios",
+        "missing": "La oferta no lo indica",
+        "pending": "Sacando los puntos importantes de la oferta…",
+        "failed": "No se han podido sacar los puntos importantes: {reason}",
+        "retry": "Reintentar"
       }
     },
     "editor": {

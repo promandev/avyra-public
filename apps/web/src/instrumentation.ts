@@ -685,6 +685,10 @@ export async function register() {
         CREATE INDEX IF NOT EXISTS "cv_mail_messages_created_idx" ON "cv_mail_messages" ("created_at");
         ALTER TABLE "cv_application_events" ADD COLUMN IF NOT EXISTS "source" text NOT NULL DEFAULT 'manual';
 
+        -- Datos clave de las ofertas (0035). Los lee todo lo que use cv_postings.
+        ALTER TABLE "cv_postings" ADD COLUMN IF NOT EXISTS "facts" jsonb;
+        ALTER TABLE "cv_postings" ADD COLUMN IF NOT EXISTS "facts_error" text;
+
         -- Modo «Fuera de casa» (0031). No es crítica: sin ella no se enseña en el menú.
         CREATE TABLE IF NOT EXISTS "away_mode" (
           "household_id" text PRIMARY KEY NOT NULL REFERENCES "households"("id") ON DELETE CASCADE,

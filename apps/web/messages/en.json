@@ -1834,7 +1834,9 @@
         "hint": "**bold** is kept.",
         "compile": "Rebuild letter",
         "regenerate": "Generate again",
-        "regenerateConfirm": "Generate a new letter? Your edits will be lost."
+        "regenerateConfirm": "Generate a new letter? Your edits will be lost.",
+        "open": "View and edit",
+        "close": "Hide"
       },
       "fields": {
         "title": "Posting details",
@@ -1846,8 +1848,7 @@
         "cancel": "Cancel",
         "created": "Created",
         "bankVersion": "Bank version",
-        "bankNewer": "(v{version} now exists)",
-        "postingText": "Posting text"
+        "bankNewer": "(v{version} now exists)"
       },
       "questions": {
         "title": "Selection process questions",
@@ -1872,6 +1873,20 @@
         "questions": "Questions",
         "cv": "CV",
         "posting": "Posting"
+      },
+      "fullPosting": "Full posting",
+      "facts": {
+        "title": "Key points",
+        "company": "Company",
+        "location": "Location",
+        "workMode": "Work mode",
+        "salary": "Pay",
+        "technologies": "Technologies",
+        "highlights": "Role and benefits",
+        "missing": "Not stated in the posting",
+        "pending": "Picking out the key points of the posting…",
+        "failed": "The key points could not be picked out: {reason}",
+        "retry": "Retry"
       }
     },
     "editor": {

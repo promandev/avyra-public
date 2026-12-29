@@ -17,6 +17,7 @@ import {
   type SelectionAnswer,
 } from './answer-schema.ts';
 import type { CvBank } from './bank';
+import { buildFactsPrompt, FACTS_SCHEMA, FACTS_SYSTEM_PROMPT, parseFacts, type PostingFacts } from './facts.ts';
 import { cvFileName, letterFileName } from './naming.ts';
 import {
   buildLetterPrompt,
@@ -93,12 +94,25 @@ export interface CvQuestionJob extends Omit<QuestionPromptInput, 'bank'> {
 
 export type QuestionOutcome = { ok: true; answer: string; notes: string[]; bankVersion: number } | StepFailure;
 
+/** Oferta con texto a la que aún le faltan los datos clave. */
+export interface CvFactsJob {
+  id: string;
+  postingText: string;
+  url: string | null;
+}
+
+export type FactsOutcome = { ok: true; facts: PostingFacts } | StepFailure;
+
 export interface CvJobStore {
   /** Pasa la pregunta encolada más antigua a `answering` y la devuelve (o null si no hay). */
   claimNextQuestion(): Promise<CvQuestionJob | null>;
   finishQuestion(id: string, outcome: QuestionOutcome): Promise<void>;
   /** Pasa la oferta encolada más antigua a `selecting` y la devuelve (o null si no hay). */
   claimNext(): Promise<CvJob | null>;
+  /** Oferta más reciente sin datos clave ni error al sacarlos (o null). No cambia su estado. */
+  nextWithoutFacts(): Promise<CvFactsJob | null>;
+  /** Tiene que dejar la oferta fuera de `nextWithoutFacts`, salvo que su texto haya cambiado. */
+  saveFacts(job: CvFactsJob, outcome: FactsOutcome): Promise<void>;
   setStatus(id: string, status: 'selecting' | 'rendering'): Promise<void>;
   currentBank(userId: string): Promise<{ version: number; bank: CvBank } | null>;
   saveSelection(id: string, record: SelectionRecord): Promise<void>;
@@ -320,6 +334,19 @@ export async function runCvQuestion(job: CvQuestionJob, deps: CvJobDeps): Promis
   }
 }
 
+/** Saca los datos clave de una oferta. Nunca lanza y no toca ni su estado ni su CV. */
+export async function runCvFacts(job: CvFactsJob, deps: CvJobDeps): Promise<FactsOutcome> {
+  try {
+    const prompt = buildFactsPrompt(job.postingText, job.url);
+    const res = await callWorker(deps, () => deps.worker.claude({ system: FACTS_SYSTEM_PROMPT, prompt, schema: FACTS_SCHEMA }));
+    if (!res.ok) return fail(res.code, res.message);
+    const facts = parseFacts(res.output);
+    return facts ? { ok: true, facts } : fail('invalid_output', 'The answer has no key facts');
+  } catch (err) {
+    return fail('failed', err instanceof Error ? err.message : String(err));
+  }
+}
+
 export function cvQuestionNotification(job: Pick<CvQuestionJob, 'id' | 'postingId' | 'question'>, outcome: QuestionOutcome) {
   const question = job.question.length > 120 ? `${job.question.slice(0, 117)}…` : job.question;
   return {
@@ -376,7 +403,15 @@ export function createCvQueue(deps: CvJobDeps): CvQueue {
           continue;
         }
         const job = await deps.store.claimNext();
-        if (!job) break;
+        if (!job) {
+          // Los datos clave, cuando no queda nada que alguien esté esperando.
+          const pending = await deps.store.nextWithoutFacts();
+          if (!pending) break;
+          const outcome = await runCvFacts(pending, deps);
+          await deps.store.saveFacts(pending, outcome);
+          if (!outcome.ok) deps.log?.(`[cv] facts of ${pending.id} failed: ${outcome.code} ${outcome.detail.slice(0, 200)}`);
+          continue;
+        }
         const outcome = await runCvJob(job, deps);
         await deps.store.finish(job.id, outcome);
         if (!outcome.ok) deps.log?.(`[cv] ${job.id} failed: ${outcome.code} ${outcome.detail.slice(0, 200)}`);

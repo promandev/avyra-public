@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
+import { kickCvQueue } from '@/lib/cv/runtime';
 import { CvPostingBusy, upsertImportedPosting } from '@/lib/cv/store';
 import { cvTokenUser } from '@/lib/cv/token-auth';
 
@@ -94,6 +95,8 @@ export async function PUT(req: Request, { params }: Ctx) {
       createdAt: d.createdAt ? new Date(d.createdAt) : null,
       files,
     });
+    // Para que la cola saque sus datos clave.
+    kickCvQueue();
     return NextResponse.json(result, { status: result.created ? 201 : 200 });
   } catch (err) {
     if (err instanceof CvPostingBusy) return NextResponse.json({ error: 'busy' }, { status: 409 });

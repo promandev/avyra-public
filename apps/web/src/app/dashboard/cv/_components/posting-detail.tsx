@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
   ArrowLeft,
+  ChevronDown,
   Download,
   ExternalLink,
   FileText,
@@ -34,7 +35,7 @@ import {
   type PostingFile,
 } from './api';
 import { Application } from './application';
-import { FoldedText } from './folded-text';
+import { KeyFacts } from './key-facts';
 import { Questions } from './questions';
 import { SelectionEditor } from './selection-editor';
 import { StatusBadge } from './status-badge';
@@ -81,7 +82,8 @@ export function PostingDetail({ initial }: { initial: Detail }) {
   // Mientras no acaba, se consulta el estado cada 3 s con peticiones cortas:
   // el modelo puede tardar minutos y el túnel corta las peticiones largas.
   useEffect(() => {
-    if (!isRunning(detail.status)) return;
+    const factsPending = detail.kind === 'posting' && Boolean(detail.postingText?.trim()) && !detail.facts && !detail.factsError;
+    if (!isRunning(detail.status) && !factsPending) return;
     const timer = setTimeout(() => {
       reload().catch(() => {});
     }, POLL_MS);
@@ -237,6 +239,18 @@ export function PostingDetail({ initial }: { initial: Detail }) {
         </section>
       )}
 
+      {detail.selection && !running && (detail.postingText || detail.letterText || detail.kind !== 'general') && (
+        <Letter
+          key={detail.letterText ?? ''}
+          detail={detail}
+          disabled={busy}
+          hasFiles={letterFiles.length > 0}
+          startOpen={detail.letterText !== initial.letterText}
+          onGenerate={() => act(() => request(`/api/cv/postings/${detail.id}/letter`, { method: 'POST' }))}
+          onCompile={(text) => act(() => sendJson(`/api/cv/postings/${detail.id}/letter`, 'PUT', { text }), t('letterCompiled'))}
+        />
+      )}
+
       {detail.approach && <Report detail={detail} bank={bank} />}
 
       {detail.selection && !running && (
@@ -251,20 +265,17 @@ export function PostingDetail({ initial }: { initial: Detail }) {
         />
       )}
 
-      {detail.selection && !running && (
-        <Letter
-          key={detail.letterText ?? ''}
-          detail={detail}
-          disabled={busy}
-          hasFiles={letterFiles.length > 0}
-          onGenerate={() => act(() => request(`/api/cv/postings/${detail.id}/letter`, { method: 'POST' }))}
-          onCompile={(text) => act(() => sendJson(`/api/cv/postings/${detail.id}/letter`, 'PUT', { text }), t('letterCompiled'))}
-        />
-      )}
-
       </Panel>
 
       <Panel id="posting" tab={tab}>
+      {detail.kind === 'posting' && detail.postingText?.trim() && (
+        <KeyFacts
+          detail={detail}
+          disabled={busy}
+          onRetry={() => act(() => request(`/api/cv/postings/${detail.id}/facts`, { method: 'POST' }))}
+        />
+      )}
+      {detail.postingText?.trim() && <FullPosting text={detail.postingText} />}
       <PostingFields detail={detail} disabled={busy} onSave={(fields) => act(() => sendJson(`/api/cv/postings/${detail.id}`, 'PATCH', fields), t('saved'))} />
 
       {!running && (
@@ -404,17 +415,21 @@ function Letter({
   detail,
   disabled,
   hasFiles,
+  startOpen,
   onGenerate,
   onCompile,
 }: {
   detail: Detail;
   disabled: boolean;
   hasFiles: boolean;
+  /** Recién escrita o recompilada en esta visita: se enseña abierta. */
+  startOpen: boolean;
   onGenerate: () => void;
   onCompile: (text: string) => Promise<boolean>;
 }) {
   const t = useTranslations('cv.detail.letter');
   const [text, setText] = useState(detail.letterText ?? '');
+  const [open, setOpen] = useState(startOpen);
 
   if (!detail.letterText) {
     return (
@@ -433,26 +448,50 @@ function Letter({
   const dirty = text.trim() !== detail.letterText.trim();
   return (
     <section className={`${cardClass} space-y-3`}>
-      <h2 className="font-semibold">{t('title')}</h2>
-      <p className="text-sm text-muted-foreground">{t('hint')}</p>
-      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={12} className={`${inputClass} resize-y leading-relaxed`} />
-      <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={disabled || (!dirty && hasFiles) || text.trim().length < 20} onClick={() => onCompile(text)} className={primaryButton}>
-          {t('compile')}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold">{t('title')}</h2>
+        <button type="button" aria-expanded={open} aria-controls="cv-letter-editor" onClick={() => setOpen(!open)} className={secondaryButton}>
+          <Mail className="size-4" />
+          {t(open ? 'close' : 'open')}
         </button>
-        {detail.postingText && (
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => window.confirm(t('regenerateConfirm')) && onGenerate()}
-            className={ghostButton}
-          >
-            <RefreshCw className="size-4" />
-            {t('regenerate')}
-          </button>
-        )}
+      </div>
+      <div id="cv-letter-editor" hidden={!open}>
+        <div className="space-y-3">
+          <p className="text-sm text-muted-foreground">{t('hint')}</p>
+          <textarea aria-label={t('title')} value={text} onChange={(e) => setText(e.target.value)} rows={12} className={`${inputClass} resize-y leading-relaxed`} />
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={disabled || (!dirty && hasFiles) || text.trim().length < 20} onClick={() => onCompile(text)} className={primaryButton}>
+              {t('compile')}
+            </button>
+            {detail.postingText && (
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => window.confirm(t('regenerateConfirm')) && onGenerate()}
+                className={ghostButton}
+              >
+                <RefreshCw className="size-4" />
+                {t('regenerate')}
+              </button>
+            )}
+          </div>
+        </div>
       </div>
     </section>
+  );
+}
+
+/** El texto original, cerrado hasta que se pide. */
+function FullPosting({ text }: { text: string }) {
+  const t = useTranslations('cv.detail');
+  return (
+    <details className={`${cardClass} group`}>
+      <summary className="-my-2 flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 font-semibold [&::-webkit-details-marker]:hidden">
+        {t('fullPosting')}
+        <ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+      </summary>
+      <p className={`mt-4 max-w-[70ch] whitespace-pre-wrap [overflow-wrap:anywhere] ${readingText}`}>{text}</p>
+    </details>
   );
 }
 
@@ -486,7 +525,6 @@ function PostingFields({
   };
 
   return (
-    <>
     <section className={`${cardClass} space-y-3 text-base sm:text-sm`}>
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-semibold">{t('title')}</h2>
@@ -550,13 +588,5 @@ function PostingFields({
       )}
 
     </section>
-
-    {detail.postingText && (
-      <section className={`${cardClass} space-y-2`}>
-        <h2 className="font-semibold">{t('postingText')}</h2>
-        <FoldedText text={detail.postingText} lines={14} />
-      </section>
-    )}
-    </>
   );
 }

@@ -1216,6 +1216,16 @@ export const cvPostings = pgTable(
     approach: text('approach'),
     gaps: jsonb('gaps').$type<string[]>(),
     editorialWarnings: jsonb('editorial_warnings').$type<string[]>(),
+    /** Datos clave de la oferta (ver `lib/cv/facts.ts`) y, si fallaron, el código del error. */
+    facts: jsonb('facts').$type<{
+      company: string;
+      location: string;
+      workMode: string;
+      salary: string;
+      technologies: string[];
+      highlights: string[];
+    }>(),
+    factsError: text('facts_error'),
     letterRequested: boolean('letter_requested').notNull().default(false),
     letterText: text('letter_text'),
     queuedAt: timestamp('queued_at', { withTimezone: true }).notNull().defaultNow(),
