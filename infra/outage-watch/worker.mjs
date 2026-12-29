@@ -75,8 +75,8 @@ export class Watch {
       await this.storage.put({ alerts, renewedAt: Date.now() });
       return json({ ok: true, alerts: alerts.length });
     }
-    const [outage, last, alerts, renewedAt] = await Promise.all(
-      ['outage', 'last', 'alerts', 'renewedAt'].map((key) => this.storage.get(key)),
+    const [outage, last, alerts, renewedAt, past] = await Promise.all(
+      ['outage', 'last', 'alerts', 'renewedAt', 'past'].map((key) => this.storage.get(key)),
     );
     return json({
       enabled: this.env.ENABLED === '1',
@@ -84,6 +84,7 @@ export class Watch {
       outage: outage ? { since: outage.since, alerted: !!outage.alerted } : null,
       alerts: alerts?.length ?? 0,
       renewedAt: renewedAt ?? null,
+      past: past ?? [],
     });
   }
 
@@ -154,6 +155,9 @@ export class Watch {
         return;
       }
     }
+    // Las últimas caídas, también las que no llegan a avisar: sirven para ver si hay falsas alarmas.
+    const past = (await this.storage.get('past')) ?? [];
+    await this.storage.put('past', [...past, { from: outage.since, to: outage.back ?? now }].slice(-20));
     await this.storage.delete('outage');
   }
 }

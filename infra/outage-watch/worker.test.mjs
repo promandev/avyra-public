@@ -145,3 +145,14 @@ test('only https addresses are accepted', () => {
   assert.equal(parseAlerts('nope'), null);
   assert.deepEqual(parseAlerts('{"alerts":[]}'), []);
 });
+
+test('with alerts off, past outages are kept and nothing is sent', async () => {
+  const { h, env, data } = home({ enabled: '0' });
+  h.up = false;
+  await h.run(8);
+  h.up = true;
+  await h.run(1);
+  assert.deepEqual([h.pushes, h.returns, data.get('past')], [[], [], [{ from: 0, to: 8 * MIN }]]);
+  const res = await worker.fetch(new Request('https://w/status', { headers: { authorization: 'Bearer s3cret' } }), env);
+  assert.deepEqual((await res.json()).past, [{ from: 0, to: 8 * MIN }]);
+});
