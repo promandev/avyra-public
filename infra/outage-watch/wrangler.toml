@@ -12,7 +12,7 @@ crons = ["* * * * *"]
 
 [vars]
 # "0": sólo mira. "1": además avisa.
-ENABLED = "0"
+ENABLED = "1"
 
 [[durable_objects.bindings]]
 name = "WATCH"
